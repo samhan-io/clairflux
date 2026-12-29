@@ -1,3 +1,8 @@
+---
+name: "Proposer une évolution"
+about: "Présenter un besoin et ses critères de validation."
+---
+
 # Proposition d'évolution
 
 ## Besoin

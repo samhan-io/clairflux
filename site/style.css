@@ -217,53 +217,56 @@ p {
 .art-label span {
   font-size: 22px;
 }
-.art-core {
-  margin: 66px 0 0 25px;
+.pathway {
+  position: relative;
   display: grid;
-  gap: 11px;
+  align-content: space-between;
+  height: 88%;
+  margin: 12px 0 0 10px;
 }
-.art-core > span {
-  font-size: 50px;
-  color: #00705c;
-  line-height: 1;
+.pathway:before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 10%;
+  bottom: 10%;
+  border-left: 2px solid #248572;
 }
-.art-core strong {
-  font:
-    800 30px/1.1 Manrope,
-    sans-serif;
-  letter-spacing: -1px;
+.pathway div {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  margin-left: 32px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #ffffffec;
+  box-shadow: 0 3px 12px #174c3e0a;
 }
-.art-core small {
-  font-size: 9px;
-  letter-spacing: 1.3px;
-  color: #487d6c;
-  font-weight: 700;
+.pathway div:before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #037568;
+  top: calc(50% - 6px);
+  left: -32px;
+  box-shadow: 0 0 0 4px #d9eee1;
 }
-.art-card {
-  margin: 27px 0 0 auto;
-  background: #fff;
-  border-radius: 10px;
-  padding: 14px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 230px;
-  box-shadow: 0 12px 30px #1f7e5d19;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 1px;
-}
-.art-card small {
-  display: block;
-  color: #80918c;
-  letter-spacing: 0;
+.pathway small {
   font-size: 11px;
-  font-weight: 400;
-  margin-top: 3px;
+  color: #37685d;
 }
-.art-card b {
-  margin-left: auto;
-  font-size: 16px;
+.pathway b {
+  font: 600 14px monospace;
+}
+@media (max-width: 900px) {
+  .pathway div {
+    padding: 5px 10px;
+  }
+  .pathway b {
+    font-size: 12px;
+  }
 }
 .preview {
   padding-bottom: 110px;

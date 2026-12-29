@@ -206,7 +206,7 @@ function dashboard() {
     ...devices.map((d) => r.filter((x) => x.device === d).length),
   );
   content.innerHTML = `<div class="metrics">${[
-    [8, "Pare-feu", devices.length, 1],
+    [10, "Pare-feu", devices.length, 1],
     [1, "Règles actives", r.filter((x) => x.enabled).length, 1],
     [2, "Alertes", f.length, 2],
     [4, "En attente", pending.length, 4],
@@ -560,7 +560,7 @@ function renderNetworkMap(allNodes, allEdges) {
     (e) => positions.has(e.source) && positions.has(e.target),
   );
   const edges = eligible.slice(0, 160);
-  host.innerHTML = `<div class="map-toolbar"><span>Afficher :</span><label><input type="checkbox" data-map-type="policy" checked> Politiques</label><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat" checked> NAT</label><button id="map-reset" type="button">Tout afficher</button></div><p class="map-note">Sélectionnez un équipement pour isoler ses liens. ${allNodes.length > nodes.length || eligible.length > edges.length ? `Affichage limité à ${nodes.length} éléments et ${edges.length} liens ; les tableaux ci-dessous restent complets.` : ""}</p><div class="map-scroll"><svg class="network-map" viewBox="0 0 800 ${height}" role="group" aria-label="Carte des équipements et réseaux" style="min-height:${height}px"><g class="map-edges">${edges
+  host.innerHTML = `<div class="map-toolbar"><span>Afficher :</span><label><input type="checkbox" data-map-type="policy" checked> Politiques</label><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat" checked> NAT</label><button id="map-reset" type="button">Tout afficher</button></div><p class="map-note">Sélectionnez un équipement pour isoler ses liens. ${allNodes.length > nodes.length || eligible.length > edges.length ? `Affichage limité à ${nodes.length} éléments et ${edges.length} liens. Les tableaux ci-dessous restent complets.` : ""}</p><div class="map-scroll"><svg class="network-map" viewBox="0 0 800 ${height}" role="group" aria-label="Carte des équipements et réseaux" style="min-height:${height}px"><g class="map-edges">${edges
     .map((e, i) => {
       const a = positions.get(e.source),
         b = positions.get(e.target),
@@ -721,10 +721,10 @@ document.onclick = (e) => {
   }
 };
 $("#import").prepend(
-  Object.assign(document.createElement("span"), { innerHTML: icon(6) }),
+  Object.assign(document.createElement("span"), { innerHTML: icon(8) }),
 );
 $("#export").prepend(
-  Object.assign(document.createElement("span"), { innerHTML: icon(7) }),
+  Object.assign(document.createElement("span"), { innerHTML: icon(9) }),
 );
 $("#import").onclick = importer;
 $("#export").onclick = () =>

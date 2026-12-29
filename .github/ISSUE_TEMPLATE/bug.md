@@ -1,3 +1,8 @@
+---
+name: "Signaler un défaut"
+about: "Décrire un problème reproductible sur des données fictives."
+---
+
 # Défaut
 
 ## Résumé
