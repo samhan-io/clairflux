@@ -1,0 +1,34 @@
+{
+  "devices": ["FW-PAR-01", "FW-NTE-01", "FW-LYS-01"],
+  "routes": [
+    {"device": "FW-PAR-01", "prefix": "10.10.0.0/16", "next_hop": null},
+    {"device": "FW-PAR-01", "prefix": "10.20.0.0/16", "next_hop": null},
+    {"device": "FW-PAR-01", "prefix": "10.20.0.10/32", "next_hop": "FW-NTE-01"},
+    {"device": "FW-NTE-01", "prefix": "10.30.0.0/16", "next_hop": null},
+    {"device": "FW-NTE-01", "prefix": "10.40.0.0/16", "next_hop": null},
+    {"device": "FW-LYS-01", "prefix": "10.50.0.0/16", "next_hop": null},
+    {"device": "FW-LYS-01", "prefix": "10.60.0.0/16", "next_hop": null}
+  ],
+  "nat": [
+    {
+      "id": "PAR-SNAT-001",
+      "device": "FW-PAR-01",
+      "type": "snat",
+      "src": "10.10.1.5",
+      "dst": "10.20.0.10",
+      "proto": "tcp",
+      "port": "443",
+      "translated_ip": "10.30.1.10"
+    },
+    {
+      "id": "NTE-DNAT-001",
+      "device": "FW-NTE-01",
+      "type": "dnat",
+      "src": "10.30.1.10",
+      "dst": "10.20.0.10",
+      "proto": "tcp",
+      "port": "443",
+      "translated_ip": "10.40.0.20"
+    }
+  ]
+}

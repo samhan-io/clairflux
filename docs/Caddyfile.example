@@ -1,0 +1,6 @@
+# Remplacer ce nom par celui de CLAIRFLUX_ORIGIN, sans le préfixe https://.
+# Cet exemple suppose que Caddy tourne sur l'hôte Docker.
+clairflux.example.net {
+	reverse_proxy 127.0.0.1:8765
+	log
+}

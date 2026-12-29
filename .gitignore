@@ -1,0 +1,17 @@
+__pycache__/
+*.sqlite*
+.ruff_cache/
+.venv/
+*.log
+.env*
+*.key
+*.pem
+*.pfx
+*.db
+site/demo/
+build/
+dist/
+*.bak
+*.spec
+backups/
+compose.override.yaml

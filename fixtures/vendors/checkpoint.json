@@ -1,0 +1,17 @@
+{
+  "from": 1, "to": 1, "total": 1,
+  "rulebase": [{
+    "uid": "00000000-0000-4000-8000-000000000001",
+    "type": "access-rule", "rule-number": 1,
+    "enabled": true,
+    "source": [{"type":"host","name":"example","ipv4-address":"192.0.2.2"}],
+    "destination": [{"type":"CpmiAnyObject","name":"Any"}],
+    "service": [{"type":"CpmiAnyObject","name":"Any"}],
+    "source-negate": false, "destination-negate": false, "service-negate": false,
+    "time": [{"type":"CpmiAnyObject","name":"Any"}],
+    "vpn": [{"type":"CpmiAnyObject","name":"Any"}],
+    "install-on": [{"type":"Global","name":"Policy Targets"}],
+    "action": {"type":"RulebaseAction","name":"Drop"},
+    "track": {"type":{"type":"Track","name":"Log"}}
+  }]
+}

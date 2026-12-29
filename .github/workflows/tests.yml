@@ -1,0 +1,40 @@
+name: Tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@bb5e5575e12eb054fcabfc659449102a2e4d0c9d
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -v
+      - run: python -m pip install ruff
+      - run: ruff check .
+      - run: node --check static/app.js
+      - run: python build_demo.py
+      - name: Parcours Chromium
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python tools/browser.py
+      - name: Tester le conteneur
+        if: runner.os == 'Linux'
+        env:
+          CLAIRFLUX_ORIGIN: https://policies.example.org
+        run: |
+          docker compose config -q
+          docker compose up -d --build --wait --wait-timeout 120
+          curl -fsS http://127.0.0.1:8765/healthz
+          docker compose logs
+          docker compose down -v

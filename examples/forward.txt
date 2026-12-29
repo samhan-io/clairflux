@@ -1,0 +1,4 @@
+*filter
+:FORWARD DROP [0:0]
+-A FORWARD -s 192.0.2.0/24 -d 198.51.100.8/32 -p tcp -m tcp --dport 443 -j ACCEPT
+COMMIT

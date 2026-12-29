@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ClairFlux · Politiques réseau</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg
+          viewBox="0 0 36 36"
+          width="36"
+          fill="none"
+          stroke="#52e1bd"
+          stroke-width="4"
+          stroke-linecap="round"
+        >
+          <path d="M5 10 18 3l13 7-13 7zM5 18l13 7 13-7M5 26l13 7 13-7" /></svg
+        >ClairFlux
+      </div>
+      <nav></nav>
+      <footer>
+        <span id="mode">● &nbsp; Mode serveur</span><br />v0.2.0 &nbsp; · &nbsp;
+        IPv4
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <div>
+          <small id="version"></small>
+          <h1></h1>
+        </div>
+        <div class="actions">
+          <span id="account"></span
+          ><button id="logout" hidden>Déconnexion</button>
+          <button id="export">Exporter</button
+          ><button class="primary" id="import">Importer</button>
+        </div>
+      </header>
+      <div id="content"></div>
+    </main>
+    <dialog></dialog>
+    <div role="alert" hidden></div>
+  </body>
+</html>

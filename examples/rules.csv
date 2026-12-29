@@ -1,0 +1,3 @@
+device,id,src,dst,proto,port,action,enabled,log,owner
+demo,web,192.0.2.0/24,198.51.100.8/32,tcp,443,allow,true,true,Exploitation
+demo,fin,any,any,any,any,deny,true,false,

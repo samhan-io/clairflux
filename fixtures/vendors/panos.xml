@@ -1,0 +1,16 @@
+<rules>
+  <entry name="demo">
+    <from><member>any</member></from>
+    <to><member>any</member></to>
+    <source><member>192.0.2.1</member></source>
+    <destination><member>any</member></destination>
+    <source-user><member>any</member></source-user>
+    <application><member>any</member></application>
+    <service><member>any</member></service>
+    <category><member>any</member></category>
+    <action>deny</action>
+    <log-start>no</log-start>
+    <log-end>yes</log-end>
+    <disabled>no</disabled>
+  </entry>
+</rules>

@@ -1,0 +1,2 @@
+CONFIG FILTER RULE INSERT index=3 type=filter state=off action=pass srctarget=any dsttarget=any loglevel=none ipproto=TCP
+CONFIG FILTER RULE INSERT index=3 type=filter state=on action=block srctarget=any dsttarget=any loglevel=log ipproto=UDP

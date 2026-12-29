@@ -1,0 +1,10 @@
+*
+!/*.py
+/test_*.py
+!requirements.txt
+!static
+!static/**
+!demo.json
+!examples
+!examples/**
+!LICENSE

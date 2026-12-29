@@ -1,0 +1,2 @@
+access-list WEB extended permit tcp 192.0.2.0 255.255.255.0 host 198.51.100.8 eq 443 log
+access-list WEB extended deny udp any4 any4 range 1000 2000 inactive

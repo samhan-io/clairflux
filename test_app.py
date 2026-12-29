@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-3.0-only
+"""Intégration des versions SQLite et du moteur, sans serveur ni données réelles."""
+
+import sqlite3
+import unittest
+from app import ROOT, api, init, encode
+
+
+class Versions(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        init(self.db)
+
+    def call(self, route, **kwargs):
+        with self.db:
+            return api(self.db, route, kwargs)
+
+    def propose(self, base=1, **kwargs):
+        return self.call("propose", base=base, note="Revue", **kwargs)["id"]
+
+    def sample(self):
+        return self.propose(
+            kind="csv",
+            device="",
+            text=(ROOT / "examples/rules.csv").read_text(encoding="utf-8-sig"),
+        )
+
+    def test_decision_is_atomic(self):
+        first, second = self.sample(), self.sample()
+        self.assertEqual(self.call("state")["current"], 1)
+        self.call("decide", base=1, id=second, status="accepted")
+        self.assertEqual(self.call("state")["history"][1]["status"], "stale")
+        for base in (1, second):
+            with self.assertRaises(ValueError):
+                self.call("decide", base=base, id=first, status="accepted")
+
+    def test_demo_restore(self):
+        initial = self.call("state")
+        change = self.sample()
+        self.call("decide", id=change, status="accepted", base=1)
+        self.assertFalse(self.call("state")["demo"])
+        self.assertEqual(len(self.call("state")["rules"]), 2)
+        restore = self.propose(change, kind="restore", id=1)
+        self.call("decide", id=restore, status="accepted", base=change)
+        self.assertEqual(self.call("state")["rules"], initial["rules"])
+        self.assertTrue(self.call("state")["demo"])
+
+    def test_rejection_and_simulation(self):
+        rules = self.call("state")["rules"]
+        flow = dict(
+            base=1,
+            device=rules[0]["device"],
+            src="10.10.1.5",
+            dst="10.20.0.10",
+            proto="tcp",
+            port=443,
+        )
+        rules[0]["action"] = "deny"
+        change = self.propose(kind="json", editing=True, text=encode(rules))
+        self.assertEqual(len(self.call("review", id=change)["diff"]), 1)
+        self.assertEqual(self.call("simulate", **flow)["action"], "allow")
+        self.assertEqual(
+            self.call("simulate", candidate=change, **flow)["action"], "deny"
+        )
+        self.call("decide", base=1, id=change, status="rejected")
+        self.assertEqual(self.call("state")["current"], 1)
+
+    def test_invalid_json_never_saved(self):
+        rule = self.call("state")["rules"][0]
+        for text in [
+            '[{"id":"a","id":"b"}]',
+            encode([dict(rule, zone="outside")]),
+            encode([dict(rule, src="10.0.0.1/8")]),
+        ]:
+            with self.assertRaises(ValueError):
+                self.propose(kind="json", text=text)
+        self.assertEqual(len(self.call("state")["history"]), 1)

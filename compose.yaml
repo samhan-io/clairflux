@@ -1,0 +1,22 @@
+services:
+  clairflux:
+    build: .
+    environment:
+      CLAIRFLUX_ORIGIN: "${CLAIRFLUX_ORIGIN:?Set CLAIRFLUX_ORIGIN to your public HTTPS origin}"
+      LDAP_HOST: "${LDAP_HOST:-}"
+      LDAP_IDENTITY: "${LDAP_IDENTITY:-}"
+      LDAP_CA: "${LDAP_CA:-}"
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - policies:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    mem_limit: 768m
+    pids_limit: 128
+volumes:
+  policies:
