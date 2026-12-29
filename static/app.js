@@ -27,6 +27,16 @@ const paths = [
 ];
 const icon = (i) =>
   `<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
+const kinds = {
+  firewall: "Pare-feu",
+  router: "Routeur",
+  switch_l3: "Switch L3",
+  bigip: "BIG-IP",
+  load_balancer: "Répartiteur",
+  gateway: "Passerelle",
+  other: "Autre",
+  unknown: "Équipement inconnu",
+};
 const levels = { high: "Élevée", medium: "Moyenne", low: "Faible" };
 const titles = {
   "broad-access": "Accès étendu",
@@ -54,6 +64,7 @@ async function api(route, body = {}) {
   if (window.preview) {
     const sample = window.preview;
     if (route === "session" || route === "state") return sample[route];
+    if (route === "trace") return sample.samples[body.scenario];
     if (route === "review") return sample.reviews[body.id];
     const record = sample.samples[body.device + "/" + body.port];
     if (
@@ -181,11 +192,18 @@ function show(i) {
     mapping,
     compliance,
   ][i]();
-  if (window.preview && (i === 3 || i === 6)) {
+  if (i === 3 && content.querySelector("form")) {
+    const inventory = [...new Set(state.rules.map((r) => r.device))];
+    $("form select[name=device]").innerHTML = opts(inventory);
+    if (!inventory.length)
+      content.innerHTML =
+        "<section><p>Aucune politique importée.</p></section>";
+  }
+  if (window.preview && i === 3) {
     const form = content.querySelector("form");
     form.insertAdjacentHTML(
       "afterbegin",
-      "<p>Démo préenregistrée · choisissez un pare-feu et un port TCP parmi 443, 22 et 53.</p>",
+      "<p>Démo préenregistrée · choisissez un équipement et un port TCP parmi 443, 22 et 53.</p>",
     );
     for (const name of ["src", "dst", "proto"])
       form.elements[name].setAttribute("inert", "");
@@ -206,7 +224,7 @@ function dashboard() {
     ...devices.map((d) => r.filter((x) => x.device === d).length),
   );
   content.innerHTML = `<div class="metrics">${[
-    [10, "Pare-feu", devices.length, 1],
+    [10, "Équipements", devices.length, 1],
     [1, "Règles actives", r.filter((x) => x.enabled).length, 1],
     [2, "Alertes", f.length, 2],
     [4, "En attente", pending.length, 4],
@@ -216,12 +234,12 @@ function dashboard() {
         `<button data-page="${p}"><span>${icon(k)}</span><div>${n}<strong>${v}</strong></div></button>`,
     )
     .join("")}</div>
- <div class="split"><section><div class="line"><h2>Gravité des alertes</h2></div>
+ <div><button class="primary" data-page="6">Suivre un chemin IP →</button></div><div class="split"><section><div class="line"><h2>Gravité des alertes</h2></div>
  <div class="chart"><div class="ring" style="background:${f.length ? "conic-gradient(#e75c60 " + pct(counts[0]) + "%, #f2ad45 0 " + pct(counts[0] + counts[1]) + "%, #5291dc 0)" : "#eee"}"><div><strong>${f.length}</strong>alertes</div></div>
  <div class="legend">${Object.entries(levels)
    .map(([k, n], i) => `<div><i class="${k}"></i>${n}<b>${counts[i]}</b></div>`)
    .join("")}</div></div></section>
- <section><div class="line"><h2>Règles par pare-feu</h2>${btn(1, "Inventaire")}</div><div class="bars">${devices
+ <section><div class="line"><h2>Règles par équipement</h2>${btn(1, "Inventaire")}</div><div class="bars">${devices
    .map((d, i) => {
      const a = r.filter((x) => x.device === d);
      return `<button data-device="${i}">${esc(d)}<b>${a.length}</b><div><div style="width:${(100 * a.length) / max}%"></div></div></button>`;
@@ -231,7 +249,7 @@ function dashboard() {
 }
 function alerts(rows) {
   return table(
-    ["Gravité", "Constat", "Pare-feu", "Règle", ""],
+    ["Gravité", "Constat", "Équipement", "Règle", ""],
     rows.map((f) => [
       chip(levels[f.severity], f.severity),
       titles[f.code],
@@ -248,7 +266,7 @@ function detailButton(x) {
   return `<button class="link" data-rule="${index}">Détails →</button>`;
 }
 function list(isAlert) {
-  content.innerHTML = `<section><div class="filters"><input type="search" placeholder="Rechercher…" aria-label="Rechercher"><select aria-label="Pare-feu"><option value="">Tous les pare-feu</option>${opts(devices)}</select><select id="type" aria-label="Filtre"><option value="">${isAlert ? "Toutes les gravités" : "Tous les états"}</option>${opts(isAlert ? Object.values(levels) : ["Actives", "Désactivées"])}</select>${isAlert || !canPropose() || !devices.length ? "" : '<button id="add">Ajouter une règle</button>'}</div><div id="rows"></div></section>`;
+  content.innerHTML = `<section><div class="filters"><input type="search" placeholder="Rechercher…" aria-label="Rechercher"><select aria-label="Équipement"><option value="">Tous les équipements</option>${opts(devices)}</select><select id="type" aria-label="Filtre"><option value="">${isAlert ? "Toutes les gravités" : "Tous les états"}</option>${opts(isAlert ? Object.values(levels) : ["Actives", "Désactivées"])}</select>${isAlert || !canPropose() || !devices.length ? "" : '<button id="add">Ajouter une règle</button>'}</div><div id="rows"></div></section>`;
   function filter() {
     const q = $("input").value.toLowerCase(),
       d = $("select").value,
@@ -272,7 +290,7 @@ function list(isAlert) {
       ? alerts(rows)
       : table(
           [
-            "Pare-feu",
+            "Équipement",
             "Règle",
             "Source",
             "Destination",
@@ -299,12 +317,12 @@ function list(isAlert) {
   $(".filters").oninput = filter;
   filter();
 }
-// Le rang est local au pare-feu, même si les lignes importées sont entrelacées.
+// Le rang est local à chaque équipement, même si les lignes importées sont entrelacées.
 function addRule() {
   modal(
     "Proposer une règle",
-    `<form><div class="pair"><label>Pare-feu<select name="device">${opts(devices)}</select></label>
- ${field("id", "Identifiant")}${field("src", "Source IPv4 / CIDR")}${field("dst", "Destination IPv4 / CIDR")}
+    `<form><div class="pair"><label>Équipement<select name="device">${opts(devices)}</select></label>
+ ${field("id", "Identifiant")}${field("src", "Source IPv4 ou IPv6 / CIDR")}${field("dst", "Destination IPv4 ou IPv6 / CIDR")}
  <label>Protocole<select name="proto">${opts(["tcp", "udp", "any"])}</select></label>
  ${field("port", "Port ou plage", "443")}<label>Action<select name="action"><option value="deny">Refuser</option><option value="allow">Autoriser</option></select></label>
  <label>Insérer avant<select name="pos"></select></label></div>
@@ -342,10 +360,10 @@ function addRule() {
 function simulation() {
   if (!devices.length) {
     content.innerHTML =
-      '<section><p class="section-copy">Aucun pare-feu disponible. Importez une politique pour commencer.</p></section>';
+      '<section><p class="section-copy">Aucun équipement disponible. Importez une politique pour commencer.</p></section>';
     return;
   }
-  content.innerHTML = `<section><div class="line"><h2>Tester un flux IPv4</h2></div><form><label>Pare-feu<select name="device">${opts(devices)}</select></label><div class="pair">${field("src", "Adresse source", "10.10.1.5")}${field("dst", "Adresse de destination", "10.20.0.10")}<label>Protocole<select name="proto">${opts(["tcp", "udp"])}</select></label>${field("port", "Port de destination", "443")}</div><label>Comparer à une demande<select name="candidate"><option value="">Politique active uniquement</option>${pending.map((v) => `<option value="${v.id}">N° ${v.id} · ${esc(v.note)}</option>`).join("")}</select></label><button class="primary">Simuler</button><div id="result"></div><p>Première règle active correspondante sur un seul pare-feu. Routage et NAT exclus.</p></form></section>`;
+  content.innerHTML = `<section><div class="line"><h2>Tester un flux IPv4 ou IPv6</h2></div><form><label>Équipement<select name="device">${opts(devices)}</select></label><div class="pair">${field("src", "Adresse source", "10.10.1.5")}${field("dst", "Adresse de destination", "10.20.0.10")}<label>Protocole<select name="proto">${opts(["tcp", "udp"])}</select></label>${field("port", "Port de destination", "443")}</div><label>Comparer à une demande<select name="candidate"><option value="">Politique active uniquement</option>${pending.map((v) => `<option value="${v.id}">N° ${v.id} · ${esc(v.note)}</option>`).join("")}</select></label><button class="primary">Simuler</button><div id="result"></div><p>Première règle active correspondante sur un seul équipement. Routage et NAT exclus.</p></form></section>`;
   $("form").oninput = () => $("#result").replaceChildren();
   $("form").onsubmit = async (e) => {
     e.preventDefault();
@@ -381,7 +399,7 @@ function simulation() {
       $("#result").innerHTML +=
         "<p>Proposition · " +
         (after.action === "absent"
-          ? "Pare-feu absent"
+          ? "Équipement absent"
           : (after.action === "allow"
               ? chip("Autorisé", "good")
               : chip("Refusé", "high")) +
@@ -417,11 +435,11 @@ function download(data, name) {
 function importer() {
   modal(
     "Importer une politique",
-    `<form><label>Format<select name="kind">${["json", "csv", "asa", "iptables", "fortigate", "panos", "checkpoint", "stormshield"].map((k, i) => `<option value="${k}">${["JSON ClairFlux", "CSV ClairFlux", "Cisco ASA · ACL extended", "iptables-save · FORWARD", "FortiGate", "Palo Alto PAN-OS", "Check Point", "Stormshield"][i]}</option>`).join("")}</select></label>
- <label hidden id="device">Nom du pare-feu<input name="device"></label>
+    `<form><label>Format<select name="kind">${["json", "csv", "asa", "iptables", "fortigate", "panos", "checkpoint", "stormshield", "snapshot"].map((k, i) => `<option value="${k}">${["JSON ClairFlux", "CSV ClairFlux", "Cisco ASA · ACL extended", "iptables-save · FORWARD", "FortiGate", "Palo Alto PAN-OS", "Check Point", "Stormshield", "Relevé multiconstructeur · JSON"][i]}</option>`).join("")}</select></label>
+ <label hidden id="device">Nom de l’équipement<input name="device"></label>
  <label>Fichier UTF-8<input type="file" required></label>
  <label>Motif de la demande<input name="note" required maxlength="180"></label>
- ${state.demo ? "<p>Accepter cet import remplacera toute la démonstration.</p>" : '<label><input type="checkbox" name="replace"> Remplacer tout l’inventaire et effacer la topologie</label><p>Par défaut, seuls les pare-feu du fichier sont remplacés intégralement.</p>'}
+ ${state.demo ? "<p>Accepter cet import remplacera toute la démonstration.</p>" : '<label><input type="checkbox" name="replace"> Remplacer tout l’inventaire et effacer la topologie</label><p>Par défaut, seuls les équipement du fichier sont remplacés intégralement.</p>'}
  <button class="primary">Préparer la comparaison</button></form>`,
   );
   const form = $("dialog form");
@@ -433,7 +451,13 @@ function importer() {
       "panos",
       "checkpoint",
       "stormshield",
+      "snapshot",
     ].includes(form.elements.kind.value);
+    const single = form.elements.kind.value === "snapshot";
+    if (form.elements.replace) {
+      form.elements.replace.disabled = single;
+      if (single) form.elements.replace.checked = false;
+    }
     $("#device").hidden = !needed;
     form.elements.device.required = needed;
   };
@@ -492,12 +516,23 @@ function mapping() {
     warnings = graph.warnings || [];
   content.innerHTML = `<section><div class="line"><h2>Cartographie réseau</h2>${canPropose() ? '<button id="edit-topology">Proposer une topologie</button>' : ""}</div>
   <p class="section-copy">Équipements, réseaux et liens issus de la politique et de la topologie active.</p>
-  <div id="network-map"></div>
+  <button id="save-topo" class="link">Exporter la topologie JSON</button><div id="network-map"></div>
   <details class="section-copy"><summary>Consulter les équipements et les liaisons</summary>${table(
-    ["Élément", "Type", "Règles"],
+    ["Élément", "Type", "Technologie et version", "Règles"],
     nodes.map((n) => [
       esc(n.label || n.id),
-      esc(n.type),
+      esc(kinds[n.kind] || n.type),
+      esc(
+        n.type === "device"
+          ? [
+              state.topology.profiles[n.label]?.technology,
+              state.topology.profiles[n.label]?.model,
+              state.topology.profiles[n.label]?.version,
+            ]
+              .filter(Boolean)
+              .join(" · ")
+          : "",
+      ),
       esc(n.rule_count ?? "—"),
     ]),
   )}
@@ -511,13 +546,52 @@ function mapping() {
     ]),
   )}
   </details>${warnings.length ? `<div class="section-copy"><h2>Points à vérifier</h2>${warnings.map((w) => `<p>${esc(w.device || "")} · ${esc(w.message)}</p>`).join("")}</div>` : ""}</section>
-  <section><div class="line"><h2>Suivre un chemin et ses NAT</h2></div><form id="trace-form"><label>Pare-feu de départ<select name="device">${opts(devices)}</select></label><div class="pair">${field("src", "Adresse source", "10.10.1.5")}${field("dst", "Adresse de destination", "10.20.0.10")}<label>Protocole<select name="proto">${opts(["tcp", "udp"])}</select></label>${field("port", "Port de destination", "443")}</div><button class="primary">Tracer le chemin</button><div id="trace-result" aria-live="polite"></div></form></section>`;
+  <section><div class="line"><h2>Suivre un chemin et ses NAT</h2></div><form id="trace-form"><label>Équipement de départ<select name="device"><option value="">Automatique · réseau du poste</option>${opts(devices)}</select></label><div class="pair">${field("src", "IP du poste source", "10.10.1.5")}${field("dst", "IP cible", "10.20.0.10")}<label>Protocole<select name="proto">${opts(["tcp", "udp"])}</select></label>${field("port", "Port cible", "443")}<label>Port source (optionnel)<input name="src_port" type="number" min="1" max="65535" placeholder="Pour PAT ou CGNAT"></label></div><button class="primary">Tracer le chemin</button><div id="trace-result" aria-live="polite"></div></form></section>`;
+  content.prepend($("#trace-form").closest("section"));
+  const formTrace = $("#trace-form"),
+    f = formTrace.elements;
+  if (!window.preview && pending.length)
+    formTrace
+      .querySelector("button")
+      .insertAdjacentHTML(
+        "beforebegin",
+        `<label>Comparer à une demande<select name="candidate"><option value="">Politique active</option>${pending.map((v) => `<option value="${v.id}">N° ${v.id} · ${esc(v.note)}</option>`).join("")}</select></label>`,
+      );
+  if (state.demo || window.preview) {
+    const scenarios = window.preview?.scenarios || [
+      ["IPv4 · SNAT et DNAT", "10.10.1.5", "10.20.0.10", ""],
+      ["IPv6 · route BGP", "2001:db8:10::5", "2001:db8:20::10", ""],
+      ["CGNAT · liaison connue", "100.64.1.5", "192.0.2.10", "41234"],
+      ["CGNAT · port inconnu", "100.64.1.5", "192.0.2.10", ""],
+      ["Switch L3 → routeur → BIG-IP", "10.90.0.5", "192.0.2.200", ""],
+      ["Transit inconnu", "10.90.0.5", "192.0.2.201", ""],
+    ];
+    formTrace.insertAdjacentHTML(
+      "afterbegin",
+      `<label>Scénario fictif ${window.preview ? "· résultat précalculé" : ""}<select name="scenario">${opts(scenarios.map((x) => x[0]))}</select></label>`,
+    );
+    f.scenario.onchange = () => {
+      const [, source, target, port] = scenarios[f.scenario.selectedIndex];
+      f.src.value = source;
+      f.dst.value = target;
+      f.src_port.value = port;
+      f.device.value = "";
+      f.proto.value = "tcp";
+      f.port.value = "443";
+      $("#trace-result").replaceChildren();
+    };
+    if (window.preview)
+      for (const name of ["device", "src", "dst", "src_port", "proto", "port"])
+        f[name].disabled = true;
+  }
+  $("#save-topo").onclick = () =>
+    download(state.topology, "topologie-" + state.current);
   renderNetworkMap(nodes, edges);
   if ($("#edit-topology")) $("#edit-topology").onclick = topologyEditor;
   if (!devices.length) {
     $("#trace-form button").disabled = true;
     $("#trace-result").textContent =
-      "Aucun pare-feu disponible. Importez une politique ou proposez une topologie.";
+      "Aucun équipement disponible. Importez une politique ou proposez une topologie.";
   }
   $("#trace-form").oninput = () => $("#trace-result").replaceChildren();
   $("#trace-form").onsubmit = async (e) => {
@@ -525,15 +599,62 @@ function mapping() {
     const form = e.target,
       values = Object.fromEntries(new FormData(form));
     $("#trace-result").replaceChildren();
-    const r = await api("trace", { ...values, base: state.current });
+    const r = await api("trace", {
+      ...values,
+      candidate: null,
+      base: state.current,
+    });
+    const future = values.candidate
+      ? await api("trace", { ...values, base: state.current })
+      : null;
     if (
       !form.isConnected ||
       JSON.stringify(values) !==
         JSON.stringify(Object.fromEntries(new FormData(form)))
     )
       return;
-    $("#trace-result").innerHTML =
-      `<h2>${esc(r.message || r.status)}</h2><p>Statut : ${esc(r.status)}</p>${(r.hops || []).map((h, i) => `<details open><summary>Étape ${i + 1} · ${esc(h.device)}</summary><pre>${esc(JSON.stringify({ entrée: h.input, politique: h.policy, route: h.route, nat: h.nat, sortie: h.output }, null, 2))}</pre></details>`).join("")}<details><summary>Flux final</summary><pre>${esc(JSON.stringify(r.flow, null, 2))}</pre></details>`;
+    const address = (ip, port) =>
+      (ip.includes(":") ? "[" + ip + "]" : ip) + (port ? ":" + port : "");
+    const flow = (x) =>
+      esc(
+        address(x.src, x.src_port) +
+          " → " +
+          address(x.dst, x.port) +
+          " · " +
+          x.proto.toUpperCase(),
+      );
+    const renderPath = (r) => {
+      const steps = r.hops
+        .map((hop, i) => {
+          const rule = hop.policy,
+            route = hop.route;
+          const verdict = rule
+            ? chip(
+                rule.action === "allow" ? "Autorisé" : "Refusé",
+                rule.action === "allow" ? "good" : "high",
+              )
+            : "";
+          return `<article class="hop"><h3>${i + 1} · ${esc(hop.device)} · ${esc(kinds[hop.profile.kind])} ${verdict}</h3>
+        ${hop.profile.technology ? "<p>" + esc([hop.profile.label || hop.profile.technology, hop.profile.model, hop.profile.version].filter(Boolean).join(" · ")) + "</p>" : ""}
+        ${hop.profile.filter === "none" ? "<p>Transit déclaré sans filtrage</p>" : ""}
+        ${hop.virtual ? `<p>VIP · ${esc(hop.virtual.vip)} → ${esc(hop.virtual.pool)} ${hop.virtual.member ? "→ " + esc(address(hop.virtual.member.ip, hop.virtual.member.port)) : ""}</p>` : ""}
+        ${hop.candidates ? `<pre>${esc(JSON.stringify(hop.candidates, null, 2))}</pre>` : ""}
+        <p>Entrée · <code>${flow(hop.input)}</code></p>
+        ${rule ? `<p>Règle · ${esc(rule.id || "Refus implicite")}</p>` : ""}
+        ${route ? `<p>Route · ${esc(route.protocol?.toUpperCase() || (route.next_hop ? "STATIQUE" : "CONNECTÉ"))} · ${esc(route.prefix)} → ${esc(route.next_hop || "réseau connecté")} ${esc(route.observed_at || "")}</p>` : ""}
+        ${hop.nat.map((n) => `<p>${esc(n.type.toUpperCase())} · ${esc(n.id)} · <code>${flow(n.after)}</code></p>`).join("")}
+        </article>`;
+        })
+        .join("");
+      return `<h2>${esc(r.message)}</h2><p>Statut : ${esc(r.status)}</p>${steps}
+    <details><summary>Détails du calcul et chemins possibles</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
+    };
+    $("#trace-result").innerHTML = future
+      ? "<h3>Version active</h3>" +
+        renderPath(r) +
+        "<h3>Proposition</h3>" +
+        renderPath(future)
+      : renderPath(r);
   };
 }
 // La carte borne son rendu ; les tableaux conservent l’inventaire complet.
@@ -560,18 +681,20 @@ function renderNetworkMap(allNodes, allEdges) {
     (e) => positions.has(e.source) && positions.has(e.target),
   );
   const edges = eligible.slice(0, 160);
-  host.innerHTML = `<div class="map-toolbar"><span>Afficher :</span><label><input type="checkbox" data-map-type="policy" checked> Politiques</label><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat" checked> NAT</label><button id="map-reset" type="button">Tout afficher</button></div><p class="map-note">Sélectionnez un équipement pour isoler ses liens. ${allNodes.length > nodes.length || eligible.length > edges.length ? `Affichage limité à ${nodes.length} éléments et ${edges.length} liens. Les tableaux ci-dessous restent complets.` : ""}</p><div class="map-scroll"><svg class="network-map" viewBox="0 0 800 ${height}" role="group" aria-label="Carte des équipements et réseaux" style="min-height:${height}px"><g class="map-edges">${edges
+  host.innerHTML = `<div class="map-toolbar"><span>Afficher :</span><label><input type="checkbox" data-map-type="policy" checked> Politiques</label><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat" checked> NAT et VIP</label><button id="map-reset" type="button">Tout afficher</button></div><p class="map-note">Sélectionnez un équipement pour isoler ses liens. ${allNodes.length > nodes.length || eligible.length > edges.length ? `Affichage limité à ${nodes.length} éléments et ${edges.length} liens. Les tableaux ci-dessous restent complets.` : ""}</p><div class="map-scroll"><svg class="network-map" viewBox="0 0 800 ${height}" role="group" aria-label="Carte des équipements et réseaux" style="min-height:${height}px"><g class="map-edges">${edges
     .map((e, i) => {
       const a = positions.get(e.source),
         b = positions.get(e.target),
-        type = ["dnat", "snat"].includes(e.type) ? "nat" : e.type;
+        type = ["dnat", "snat", "cgnat", "vip", "pool"].includes(e.type)
+          ? "nat"
+          : e.type;
       const offset = ((i % 7) - 3) * 9;
       return `<path data-edge="${i}" data-type="${esc(type)}" class="edge edge-${esc(type)}" d="M ${a.x} ${a.y} Q ${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + offset} ${b.x} ${b.y}" fill="none"><title>${esc(e.type + " : " + e.source + " → " + e.target + " " + (e.label || ""))}</title></path>`;
     })
     .join("")}</g>${nodes
     .map((n, i) => {
       const pos = positions.get(n.id);
-      return `<g class="map-node ${n.type === "device" ? "device-node" : "network-node"}" data-node="${i}" ${n.type === "device" ? 'role="button" tabindex="0"' : ""} transform="translate(${pos.x} ${pos.y})"><rect x="-125" y="-22" width="250" height="44" rx="8"></rect><text text-anchor="middle" dominant-baseline="central">${esc(String(n.label || n.id).slice(0, 30))}</text><title>${esc(n.label || n.id)}</title></g>`;
+      return `<g class="map-node ${n.type === "device" ? "device-node" : "network-node"}" data-node="${i}" ${n.type === "device" ? 'role="button" tabindex="0"' : ""} transform="translate(${pos.x} ${pos.y})"><rect x="-125" y="-22" width="250" height="44" rx="8"></rect><text text-anchor="middle" dominant-baseline="central">${esc(String(n.kind ? kinds[n.kind] + " · " + n.label : n.label || n.id).slice(0, 30))}</text><title>${esc(n.label || n.id)}</title></g>`;
     })
     .join(
       "",
@@ -630,8 +753,66 @@ function renderNetworkMap(allNodes, allEdges) {
 function topologyEditor() {
   modal(
     "Proposer une topologie",
-    `<form><p>Définissez les équipements, routes et translations NAT au format JSON.</p><label>Topologie<textarea name="text" rows="16" required spellcheck="false">${esc(JSON.stringify(state.topology || { devices: [], routes: [], nat: [] }, null, 2))}</textarea></label>${field("note", "Motif")}<button class="primary">Préparer la comparaison</button></form>`,
+    `<form><p>Définissez les équipements, routes et translations NAT au format JSON.</p><label>Charger un fichier JSON<input id="topo-file" type="file" accept=".json"></label><label>Topologie<textarea name="text" rows="16" required spellcheck="false">${esc(JSON.stringify(state.topology || { devices: [], routes: [], nat: [] }, null, 2))}</textarea></label>${field("note", "Motif")}<button class="primary">Préparer la comparaison</button></form>`,
   );
+  const form = $("dialog form");
+  const editor = form.elements.text;
+  form.insertAdjacentHTML(
+    "afterbegin",
+    '<details><summary>Ajouter un équipement du catalogue</summary><label>Technologie<select id="catalog"></select></label><p id="versions"></p><label>Identifiant<input id="asset"></label><label>Modèle<input id="model"></label><label>Version installée<input id="release"></label><button type="button" id="insert">Ajouter au JSON</button></details>',
+  );
+  fetch("/targets.json")
+    .then((r) => r.json())
+    .then((items) => {
+      if (!form.isConnected) return;
+      const select = $("#catalog");
+      for (const item of items)
+        select.add(new Option(item.vendor + " · " + item.product, item.id));
+      select.onchange = () => {
+        $("#versions").textContent =
+          "Versions visées, non qualifiées · " +
+          items[select.selectedIndex].versions;
+      };
+      select.onchange();
+      $("#insert").onclick = () => {
+        try {
+          const t = JSON.parse(editor.value),
+            row = items[select.selectedIndex],
+            name = $("#asset").value.trim();
+          t.devices ??= [];
+          t.profiles ??= {};
+          if (
+            !name ||
+            t.devices.includes(name) ||
+            Object.hasOwn(t.profiles, name)
+          )
+            throw Error("Identifiant vide ou déjà utilisé.");
+          const profile = {
+            technology: row.id,
+            kind: row.kind,
+            filter: "unknown",
+            label: row.vendor + " · " + row.product,
+          };
+          if ($("#model").value.trim())
+            profile.model = $("#model").value.trim();
+          if ($("#release").value.trim())
+            profile.version = $("#release").value.trim();
+          t.devices.push(name);
+          t.profiles = { ...t.profiles, [name]: profile };
+          editor.value = JSON.stringify(t, null, 2);
+          editor.focus();
+        } catch (e) {
+          error(e);
+        }
+      };
+    })
+    .catch(error);
+  $("#topo-file").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2000000) throw Error("Fichier trop volumineux.");
+    $("dialog textarea").value = await file.text();
+  };
   $("dialog form").onsubmit = (e) => {
     e.preventDefault();
     const { text, note } = Object.fromEntries(new FormData(e.target));
@@ -656,7 +837,7 @@ function compliance() {
   content.innerHTML = `<section><div class="line"><h2>Rapport de conformité</h2><button id="report-download">Télécharger le rapport JSON</button></div><p class="section-copy">Version active n° ${esc(state.current)} · ${esc(report.status || "")}</p>
   <div class="section-copy"><p>${esc(report.disclaimer || "")}</p><p>${esc(summary.rule_count ?? 0)} règles · ${esc(summary.enabled_count ?? 0)} actives · ${esc(summary.findings_count ?? 0)} constats (élevés : ${esc(counts.high ?? 0)}, moyens : ${esc(counts.medium ?? 0)}, faibles : ${esc(counts.low ?? 0)})</p></div>
   ${table(
-    ["Gravité", "Pare-feu / règle", "Constat", "Références"],
+    ["Gravité", "Équipement / règle", "Constat", "Références"],
     (report.findings || []).map((f) => [
       chip(levels[f.severity] || f.severity, f.severity),
       esc(f.device + " / " + f.id),

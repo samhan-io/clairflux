@@ -651,3 +651,23 @@ textarea {
 .network-node rect {
   fill: #f0f5fb;
 }
+
+.hop {
+  border-left: 3px solid var(--teal);
+  margin: 16px 0;
+  padding: 10px 18px;
+  background: #f6fafb;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.hop h3,
+.hop p {
+  margin: 6px 0;
+}
+#trace-result {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#save-topo {
+  margin: 10px 24px;
+}

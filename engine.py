@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Moteur hors ligne pour des règles IPv4 ordonnées par équipement."""
+"""Moteur hors ligne pour des règles IPv4/IPv6 ordonnées par équipement."""
 
 import re
 from dataclasses import dataclass
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 
 MAX_RULES = 1000
 FIELDS = (
@@ -19,9 +19,10 @@ FIELDS = (
     "owner",
 )
 ANY_NETWORK = IPv4Network("0.0.0.0/0")
+ANY6 = IPv6Network("::/0")
 ANY_PORTS = (1, 65535)
 PORT_PATTERN = re.compile(r"[0-9]{1,5}(?:-[0-9]{1,5})?")
-PREFIX_PATTERN = re.compile(r"[0-9]{1,2}")
+PREFIX_PATTERN = re.compile(r"[0-9]{1,3}")
 
 
 def _label(value, name, allow_empty=False):
@@ -46,16 +47,20 @@ def _network(value, name):
     value = _label(value, name).lower()
     if value == "any":
         return ANY_NETWORK
+    if value == "any6":
+        return ANY6
+    if "%" in value:
+        raise ValueError("Identifiant de zone non pris en charge.")
     _, separator, prefix = value.partition("/")
     if separator and not PREFIX_PATTERN.fullmatch(prefix):
         raise ValueError(
-            f"{name} doit être une adresse IPv4 ou un réseau IPv4 en notation CIDR."
+            f"{name} doit être une adresse IPv4 ou un réseau IPv4/IPv6 en notation CIDR."
         )
     try:
-        return IPv4Network(value, strict=False)
+        return ip_network(value, strict=False)
     except ValueError:
         raise ValueError(
-            f"{name} doit être une adresse IPv4, un réseau IPv4 en notation CIDR ou any."
+            f"{name} doit être une adresse IPv4, un réseau IPv4/IPv6 en notation CIDR ou any."
         ) from None
 
 
@@ -113,12 +118,27 @@ def normalize(rules):
                 )
             source = _network(rule["src"], "src")
             destination = _network(rule["dst"], "dst")
+            if source.version != destination.version:
+                if rule["src"].strip().lower() == "any":
+                    source = ANY6
+                elif rule["dst"].strip().lower() == "any":
+                    destination = ANY6
+                else:
+                    raise ValueError("Mélange IPv4 et IPv6 impossible.")
             normalized.append(
                 {
                     "device": device,
                     "id": rule_id,
-                    "src": "any" if source == ANY_NETWORK else str(source),
-                    "dst": "any" if destination == ANY_NETWORK else str(destination),
+                    "src": "any"
+                    if source == ANY_NETWORK
+                    else "any6"
+                    if source == ANY6
+                    else str(source),
+                    "dst": "any"
+                    if destination == ANY_NETWORK
+                    else "any6"
+                    if destination == ANY6
+                    else str(destination),
                     "proto": _choice(rule["proto"], ("tcp", "udp", "any"), "proto"),
                     "port": _format_ports(_ports(rule["port"])),
                     "action": _choice(rule["action"], ("allow", "deny"), "action"),
@@ -135,8 +155,8 @@ def normalize(rules):
 
 @dataclass(frozen=True)
 class _Match:
-    source: IPv4Network
-    destination: IPv4Network
+    source: IPv4Network | IPv6Network
+    destination: IPv4Network | IPv6Network
     protocol: str
     ports: tuple[int, int]
 
@@ -153,7 +173,8 @@ class _Match:
     def covers(self, other):
         """Indique si un seul critère antérieur couvre tous les flux de l’autre."""
         return (
-            self.protocol in ("any", other.protocol)
+            self.source.version == other.source.version
+            and self.protocol in ("any", other.protocol)
             and self.ports[0] <= other.ports[0] <= other.ports[1] <= self.ports[1]
             and other.source.subnet_of(self.source)
             and other.destination.subnet_of(self.destination)
@@ -217,7 +238,8 @@ def findings(rules):
         else:
             previous.append((rule, criteria))
             if rule["action"] == "allow":
-                if criteria.source == criteria.destination == ANY_NETWORK:
+                wildcard = ANY6 if criteria.source.version == 6 else ANY_NETWORK
+                if criteria.source == criteria.destination == wildcard:
                     severity = (
                         "high"
                         if criteria.protocol == "any" and criteria.ports == ANY_PORTS
@@ -227,18 +249,18 @@ def findings(rules):
                         rule,
                         severity,
                         "broad-access",
-                        "Cette autorisation accepte toute source et toute destination IPv4.",
+                        f"Cette autorisation accepte toute source et toute destination IPv{criteria.source.version}.",
                     )
                 elif (
-                    ANY_NETWORK in (criteria.source, criteria.destination)
+                    wildcard in (criteria.source, criteria.destination)
                     and criteria.ports == ANY_PORTS
                 ):
-                    side = "source" if criteria.source == ANY_NETWORK else "destination"
+                    side = "source" if criteria.source == wildcard else "destination"
                     report(
                         rule,
                         "medium",
                         "broad-access",
-                        f"Cette autorisation accepte toute {side} IPv4 et tous les ports.",
+                        f"Cette autorisation accepte toute {side} IPv{criteria.source.version} et tous les ports.",
                     )
                 if not rule["log"]:
                     report(
@@ -258,10 +280,21 @@ def findings(rules):
 
 
 def simulate(rules, device, src, dst, proto, port):
-    """Teste un flux IPv4 TCP/UDP. La première règle active qui correspond s’applique."""
+    """Teste un flux IPv4/IPv6 TCP/UDP. La première règle active qui correspond s’applique."""
     device = _label(device, "device")
+    index = (
+        (rule, _Match.from_rule(rule))
+        for rule in normalize(rules)
+        if rule["device"] == device and rule["enabled"]
+    )
+    return simulate_index(index, src, dst, proto, port)
+
+
+def simulate_index(index, src, dst, proto, port):
     source = _flow_address(src, "src")
     destination = _flow_address(dst, "dst")
+    if source.version != destination.version:
+        raise ValueError("Familles IPv4/IPv6 différentes.")
     protocol = _choice(proto, ("tcp", "udp"), "proto")
     if isinstance(port, str) and re.fullmatch(r"[0-9]{1,5}", port.strip()):
         port = int(port.strip())
@@ -270,12 +303,8 @@ def simulate(rules, device, src, dst, proto, port):
             "Le port du flux doit être un entier compris entre 1 et 65535."
         )
 
-    for rule in normalize(rules):
-        if (
-            rule["device"] == device
-            and rule["enabled"]
-            and _Match.from_rule(rule).matches(source, destination, protocol, port)
-        ):
+    for rule, criteria in index:
+        if criteria.matches(source, destination, protocol, port):
             return {"action": rule["action"], "id": rule["id"]}
     return {"action": "deny", "id": None}
 
@@ -283,6 +312,10 @@ def simulate(rules, device, src, dst, proto, port):
 def _flow_address(value, name):
     value = _label(value, name)
     try:
-        return IPv4Address(value)
+        if "%" in value:
+            raise ValueError
+        return ip_address(value)
     except ValueError:
-        raise ValueError(f"{name} doit être une adresse IPv4 individuelle.") from None
+        raise ValueError(
+            f"{name} doit être une adresse IPv4/IPv6 individuelle."
+        ) from None

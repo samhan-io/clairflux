@@ -12,10 +12,15 @@ Mise à jour du 29 décembre 2026. La jauge porte sur un périmètre précis. Un
 
 ## Prochaines validations
 
+[État des connecteurs](docs/compatibilite.md) · [Résultats Samba AD et charge locale](docs/lab.md)
+
+- [ ] Qualifier chaque client HTTPS sur une maquette constructeur avec version, contexte et comparaison des décisions.
+- [ ] Vérifier les routes effectives Azure et les tables de transit des pare-feu.
+
 - [ ] Comparer les décisions du simulateur à celles d’une maquette FortiOS et PAN-OS, en documentant les zones et services non représentables.
 - [ ] Caractériser les variantes CSV Stormshield et les règles avec dictionnaire d’objets Check Point.
-- [ ] Tester sur Active Directory les comptes UPN, la désactivation et le renouvellement des certificats.
-- [ ] Mesurer les temps de calcul aux plafonds annoncés avec plusieurs utilisateurs simultanés.
+- [ ] Tester sur Windows Server Active Directory les comptes UPN, la désactivation et le renouvellement des certificats.
+- [ ] Mesurer les temps de calcul aux plafonds annoncés avec proxy TLS, lectures et écritures simultanées.
 - [ ] Vérifier les procédures de restauration chez un exploitant et conduire une revue de sécurité indépendante.
 
 ## Évolutions envisagées

@@ -5,6 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --disable-pip-version-check -r requirements.txt && pip check \
     && mkdir /data && chown 10001:10001 /data
 COPY *.py demo.json LICENSE ./
+COPY connectors ./connectors
 COPY static ./static
 COPY examples ./examples
 USER 10001:10001

@@ -1,0 +1,464 @@
+[
+  {
+    "id": "f5-bigip-ltm",
+    "vendor": "F5",
+    "product": "BIG-IP Local Traffic Manager",
+    "versions": "17.0.x, 16.1.x, 15.1, 14.1, 13.1",
+    "kind": "bigip"
+  },
+  {
+    "id": "f5-bigip-ltm-legacy",
+    "vendor": "F5",
+    "product": "BIG-IP Local Traffic Manager (historique)",
+    "versions": "9.4.2 et ultérieures",
+    "kind": "bigip"
+  },
+  {
+    "id": "fortinet-fortigate",
+    "vendor": "Fortinet",
+    "product": "FortiGate",
+    "versions": "7.6.x, 7.4.x, 7.2.x, 7.0.x, 6.4.x, 6.2, 6.0.x, 5.6.x",
+    "kind": "firewall"
+  },
+  {
+    "id": "fortinet-fortimanager",
+    "vendor": "Fortinet",
+    "product": "FortiManager",
+    "versions": "7.6.x, 7.4.x, 7.2.x, 7.0.x, 6.4.x, 6.2.x, 6.0.x, 5.6.x, 5.4.x, 5.2.x, 5.0.x",
+    "kind": "other"
+  },
+  {
+    "id": "palo-alto-panos",
+    "vendor": "Palo Alto Networks",
+    "product": "PAN-OS",
+    "versions": "12.1, 11.2.x, 11.1.x, 11.0.x, 10.2.x, 10.1.x, 10.0.x, 9.1.x, 9.0.x, 8.1.x",
+    "kind": "firewall"
+  },
+  {
+    "id": "palo-alto-panorama",
+    "vendor": "Palo Alto Networks",
+    "product": "Panorama",
+    "versions": "12.1, 11.2.x, 11.1.x, 11.0.x, 10.2.x, 10.1.x, 10.0.x, 9.1.x, 9.0.x, 8.1.x",
+    "kind": "other"
+  },
+  {
+    "id": "palo-alto-prisma-access",
+    "vendor": "Palo Alto Networks",
+    "product": "Prisma Access (managed by Panorama)",
+    "versions": "Panorama up to 11.0.0, plugin cloud_services-6.1.0-h2",
+    "kind": "firewall"
+  },
+  {
+    "id": "palo-alto-strata-cloud-manager",
+    "vendor": "Palo Alto Networks",
+    "product": "Strata Cloud Manager (SCM)",
+    "versions": "2026_Rx, 2025_Rx",
+    "kind": "other"
+  },
+  {
+    "id": "stormshield-sns",
+    "vendor": "Stormshield",
+    "product": "SNS",
+    "versions": "4.x, 5.x",
+    "kind": "firewall"
+  },
+  {
+    "id": "akamai-guardicore",
+    "vendor": "Akamai",
+    "product": "Guardicore",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "amazon-aws",
+    "vendor": "Amazon",
+    "product": "AWS",
+    "versions": "Non précisée",
+    "kind": "gateway"
+  },
+  {
+    "id": "amazon-aws-ec2",
+    "vendor": "Amazon",
+    "product": "AWS EC2",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "arista-cvp",
+    "vendor": "Arista",
+    "product": "CVP",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "arista-cloudvision",
+    "vendor": "Arista",
+    "product": "CloudVision as a Service and on-prem CloudVision",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "arista-eos",
+    "vendor": "Arista",
+    "product": "EOS",
+    "versions": "4.35.0F, 4.29.4M",
+    "kind": "switch_l3"
+  },
+  {
+    "id": "aruba-cx-switches",
+    "vendor": "Aruba",
+    "product": "CX Switches",
+    "versions": "AOS-CX 10.13, AOS-CX 10.14, AOS-CX 10.15",
+    "kind": "switch_l3"
+  },
+  {
+    "id": "aruba-cx10000",
+    "vendor": "Aruba",
+    "product": "CX10000",
+    "versions": "Non précisée",
+    "kind": "switch_l3"
+  },
+  {
+    "id": "aruba-edge-connect-orchestrator",
+    "vendor": "Aruba",
+    "product": "EdgeConnect (formerly Silver Peak) Orchestrator",
+    "versions": "9.6.x, 9.5.x, 9.4.x, 9.3.x",
+    "kind": "other"
+  },
+  {
+    "id": "aruba-afc",
+    "vendor": "Aruba",
+    "product": "Networking Fabric Composer (AFC)",
+    "versions": "AFC v.X, AFC 7.0.X",
+    "kind": "other"
+  },
+  {
+    "id": "checkpoint-cloudguard-integrations",
+    "vendor": "Check Point",
+    "product": "CloudGuard integrations (Azure, Amazon AWS, Cisco ACI, VMware NSX)",
+    "versions": "Non précisée",
+    "kind": "gateway"
+  },
+  {
+    "id": "checkpoint-domains-cma-smartcenter",
+    "vendor": "Check Point",
+    "product": "Domains (CMA and SmartCenter)",
+    "versions": "R82 (Check Point API 1.8), R81.20, R81.10 (API 1.8), R81 GA (API 1.7), R81 (API 1.7), R80.40 (API 1.5 and 1.6), R80.30 (API 1.4 and 1.5), R80.20 (API 1.1 and 1.4), R80.10 Jumbo Hotfix T70 et ultérieures, R80",
+    "kind": "other"
+  },
+  {
+    "id": "checkpoint-edge-devices",
+    "vendor": "Check Point",
+    "product": "Edge devices",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "checkpoint-gateways",
+    "vendor": "Check Point",
+    "product": "Gateways",
+    "versions": "R82 (Check Point API 1.8), R81.20, R81.10 (API 1.8), R81 GA (API 1.7), R81 (API 1.7), R80.40 (API 1.5 and 1.6), R80.30 (API 1.4 and 1.5), R80.20 (API 1.1 and 1.4), R80.10 Jumbo Hotfix T70 et ultérieures, R80",
+    "kind": "firewall"
+  },
+  {
+    "id": "checkpoint-maestro",
+    "product": "Maestro",
+    "vendor": "Check Point",
+    "versions": "R82.20",
+    "kind": "other"
+  },
+  {
+    "id": "checkpoint-mds-provider1",
+    "vendor": "Check Point",
+    "product": "Multi-domain Security Management (MDS, Provider-1)",
+    "versions": "R82 (Check Point API 1.8), R81.20, R81.10 (API 1.8), R81 GA (API 1.7), R81 (API 1.7), R80.40 (API 1.5 and 1.6), R80.30 (API 1.4 and 1.5), R80.20 (API 1.1 and 1.4), R80.10 Jumbo Hotfix T70 et ultérieures, R80",
+    "kind": "other"
+  },
+  {
+    "id": "checkpoint-smart1-cloud",
+    "vendor": "Check Point",
+    "product": "Smart-1 Cloud",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "checkpoint-vpn1-vsx-ve-edge",
+    "vendor": "Check Point",
+    "product": "VPN-1 VSX Virtual Edition (VE) Edge",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "checkpoint-vsx",
+    "vendor": "Check Point",
+    "product": "VSX",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "cisco-asa",
+    "vendor": "Cisco",
+    "product": "ASA",
+    "versions": "9.18, 9.13, 9.2-9.9, 9.1",
+    "kind": "firewall"
+  },
+  {
+    "id": "cisco-asr9000-crs",
+    "vendor": "Cisco",
+    "product": "ASR9000/CRS",
+    "versions": "7.5.1",
+    "kind": "router"
+  },
+  {
+    "id": "cisco-aci-apic",
+    "vendor": "Cisco",
+    "product": "Application Centric Infrastructure (ACI) - APIC",
+    "versions": "6.1, 6.0, 5.2, 5.1, 4.2, 4.0",
+    "kind": "other"
+  },
+  {
+    "id": "cisco-fwsm",
+    "vendor": "Cisco",
+    "product": "FWSM",
+    "versions": "5 (including Virtual Contexts), 4",
+    "kind": "firewall"
+  },
+  {
+    "id": "cisco-fmc",
+    "vendor": "Cisco",
+    "product": "Firewall Management Center (FMC, formerly Firepower)",
+    "versions": "7.7, 7.6.x, 7.5.x, 7.4.x, 7.3.x, 7.2.x, 7.0.x, 6.3-6.7",
+    "kind": "other"
+  },
+  {
+    "id": "cisco-firepower-threat-defense",
+    "vendor": "Cisco",
+    "product": "Firewall Threat Defense (via FMC)",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "cisco-ios-xe",
+    "vendor": "Cisco",
+    "product": "IOS XE",
+    "versions": "17.16.x, 17.6, 17.3",
+    "kind": "router"
+  },
+  {
+    "id": "cisco-ios-xr",
+    "vendor": "Cisco",
+    "product": "IOS XR",
+    "versions": "25.2.X, 7.5.x",
+    "kind": "router"
+  },
+  {
+    "id": "cisco-ios-xe-sdwan-viptela-cedge",
+    "vendor": "Cisco",
+    "product": "IOS-XE SD-WAN (Viptela cEdge)",
+    "versions": "17.03.04, 16.12.05",
+    "kind": "router"
+  },
+  {
+    "id": "cisco-nexus-1000v",
+    "vendor": "Cisco",
+    "product": "Nexus 1000V",
+    "versions": "4.2, 5.1",
+    "kind": "switch_l3"
+  },
+  {
+    "id": "cisco-nexus-switches",
+    "vendor": "Cisco",
+    "product": "Nexus switches",
+    "versions": "10.3x, 6.2.1, 7.0, 8.1",
+    "kind": "switch_l3"
+  },
+  {
+    "id": "cisco-switches-routers-ios",
+    "vendor": "Cisco",
+    "product": "Switches and routers - IOS",
+    "versions": "12.1, 12.2(44)se5, 15.1(4)m2",
+    "kind": "router"
+  },
+  {
+    "id": "meraki-dashboard",
+    "vendor": "Cisco Meraki",
+    "product": "Dashboard API",
+    "versions": "1.28.0",
+    "kind": "other"
+  },
+  {
+    "id": "meraki-mx",
+    "vendor": "Cisco Meraki",
+    "product": "MX Firewall",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "meraki-z-series",
+    "vendor": "Cisco Meraki",
+    "product": "Z-series Teleworker Gateway Firewall",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "forcepoint-smc",
+    "vendor": "Forcepoint",
+    "product": "SMC",
+    "versions": "7.4, 7.3, 7.2, 7.1.1, 7.1, 7.0, 6.10, 6.9, 6.8, 6.7, 6.5, 6.4, 6.3, 6.1, 5.10, 5.6–5.9",
+    "kind": "other"
+  },
+  {
+    "id": "forcepoint-sidewinder",
+    "vendor": "Forcepoint",
+    "product": "Sidewinder (formerly Firewall Enterprise)",
+    "versions": "8.3",
+    "kind": "firewall"
+  },
+  {
+    "id": "google-cloud-standalone-vpc",
+    "vendor": "Google Cloud",
+    "product": "Standalone GCP VPC",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "google-cloud-standalone-project",
+    "vendor": "Google Cloud",
+    "product": "Standalone GCP project",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "huawei-firewall",
+    "vendor": "Huawei",
+    "product": "Firewall (USG and Eudemon Series)",
+    "versions": "V600R023C10",
+    "kind": "firewall"
+  },
+  {
+    "id": "huawei-router",
+    "vendor": "Huawei",
+    "product": "Router (CloudEngine CE, NetEngine NE, S-Series)",
+    "versions": "V600R024C10",
+    "kind": "router"
+  },
+  {
+    "id": "illumio-segmentation",
+    "vendor": "Illumio",
+    "product": "Segmentation",
+    "versions": "25.x",
+    "kind": "other"
+  },
+  {
+    "id": "juniper-m-mx",
+    "vendor": "Juniper",
+    "product": "M/MX",
+    "versions": "19.4 R3-S1.3, 16.1 R4, 13.3 R10.2, 12.3",
+    "kind": "router"
+  },
+  {
+    "id": "juniper-netscreen-isg",
+    "vendor": "Juniper",
+    "product": "NetScreen ISG",
+    "versions": "6.3",
+    "kind": "firewall"
+  },
+  {
+    "id": "juniper-netscreen-ssg",
+    "vendor": "Juniper",
+    "product": "NetScreen SSG",
+    "versions": "6.3",
+    "kind": "firewall"
+  },
+  {
+    "id": "juniper-srx",
+    "vendor": "Juniper",
+    "product": "SRX",
+    "versions": "22-1R1, 21.2R3, 20.4R3, 19.4, 15.1, 12.3x48, 12.1, 10.4",
+    "kind": "firewall"
+  },
+  {
+    "id": "microsoft-azure-firewall-premium",
+    "vendor": "Microsoft Azure",
+    "product": "Azure Firewall Premium",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "microsoft-azure-firewall-standard",
+    "vendor": "Microsoft Azure",
+    "product": "Azure Firewall Standard",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  },
+  {
+    "id": "microsoft-azure-resource-manager",
+    "vendor": "Microsoft Azure",
+    "product": "Azure Resource Manager",
+    "versions": "Non précisée",
+    "kind": "other"
+  },
+  {
+    "id": "pensando-psm",
+    "vendor": "Pensando",
+    "product": "Policy and Service Manager (PSM)",
+    "versions": "PSM, PSM 1.80.8-T4",
+    "kind": "other"
+  },
+  {
+    "id": "symantec-proxy-av-sg",
+    "vendor": "Symantec (formerly Blue Coat)",
+    "product": "Proxy AV/SG",
+    "versions": "400",
+    "kind": "other"
+  },
+  {
+    "id": "symantec-sgos",
+    "vendor": "Symantec (formerly Blue Coat)",
+    "product": "SGOS",
+    "versions": "5.3.2.1, 6.7.1.1",
+    "kind": "other"
+  },
+  {
+    "id": "vmware-nsx-avs",
+    "vendor": "VMware",
+    "product": "NSX AVS",
+    "versions": "4.11",
+    "kind": "other"
+  },
+  {
+    "id": "vmware-nsx-onprem-vmc-gcve",
+    "vendor": "VMware",
+    "product": "NSX on-premises, VMC, GCVE",
+    "versions": "9.1, 4.2, 4.1, 4.0, 3.2.x, 3.1, 3.0",
+    "kind": "other"
+  },
+  {
+    "id": "vmware-vcenter",
+    "vendor": "VMware",
+    "product": "vCenter",
+    "versions": "9.1, 8.0, 7.0, 6.5",
+    "kind": "other"
+  },
+  {
+    "id": "velocloud-orchestrator",
+    "vendor": "VeloCloud",
+    "product": "Orchestrator",
+    "versions": "25.x",
+    "kind": "other"
+  },
+  {
+    "id": "versa-sdwan-director",
+    "vendor": "Versa Networks",
+    "product": "SD-WAN Director",
+    "versions": "22.1.X",
+    "kind": "other"
+  },
+  {
+    "id": "zscaler-zia",
+    "vendor": "Zscaler",
+    "product": "Internet Access (ZIA) cloud firewall",
+    "versions": "Non précisée",
+    "kind": "firewall"
+  }
+]

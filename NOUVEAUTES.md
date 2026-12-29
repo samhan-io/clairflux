@@ -1,5 +1,12 @@
 # Nouveautés
 
+## 0.3.0 — Bêta du 29 décembre 2026
+
+- Clients HTTPS et profils d’inventaire en lecture avec proposition de changement. [Matrice et limites](docs/compatibilite.md).
+- Calcul du chemin depuis une adresse source, comparaison de versions, IPv6, PAT, CGNAT sur liaison connue, VIP et profils de transit.
+- Conversion de tables de routage Linux et six parcours de démonstration.
+- Cache de la version active, [essais Samba AD et charge](docs/lab.md).
+
 ## 0.2.0 — Bêta du 29 décembre 2026
 
 - Inventaire IPv4, alertes et comparaison de règles ordonnées.

@@ -1,0 +1,10 @@
+{
+  "profile": {"technology":"fortinet-fortigate","kind":"firewall","filter":"rules","model":"LAB","version":"fictive"},
+  "rules": [
+    {"id":"web","src":"10.1.0.0/16","dst":"10.2.0.8","proto":"tcp","port":"443","enabled":true,"action":"allow","log":true,"owner":"Réseau"}
+  ],
+  "routes": [
+    {"prefix":"10.2.0.0/16","next_hop":null,"protocol":"connected"},
+    {"prefix":"2001:db8::/64","next_hop":null,"protocol":"connected"}
+  ]
+}

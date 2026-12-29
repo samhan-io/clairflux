@@ -1,4 +1,4 @@
-# Importer une politique IPv4
+# Importer une politique IPv4 ou IPv6
 
 La fonction `parse(kind, text, device)` lit du texte en mémoire et conserve l’ordre des règles. Utilisez un nom d’équipement distinct pour chaque contexte de filtrage. Une erreur rejette le lot entier. Les exemples fictifs sont dans `examples/`. L’importeur ne peut pas vérifier si une règle manque dans un extrait fourni.
 
@@ -11,7 +11,7 @@ device,id,src,dst,proto,port,action,enabled,log,owner
 ```
 
 - Le fichier fournit le nom de l’équipement. Chaque couple équipement et identifiant doit être unique. Seul le responsable peut être vide.
-- Les adresses acceptées sont `any`, une IPv4 seule ou un réseau CIDR aligné. Une adresse seule devient /32. Le réseau /0 devient `any`.
+- JSON et CSV acceptent IPv4 et IPv6, adresses ou CIDR. Préférer any6 en IPv6. Deux any désignent IPv4. Avec une adresse IPv6, any est interprété en IPv6. Les deux extrémités doivent être de même famille.
 - Protocoles admis : `tcp`, `udp`, `any`. Port de destination `any`, entier de 1 à 65535 ou intervalle inclusif comme `8000-8010`. Le protocole `any` impose le port `any`.
 - Actions `allow` et `deny`. Booléens `true` et `false`. Aucune politique finale ajoutée automatiquement en CSV.
 

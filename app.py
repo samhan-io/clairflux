@@ -11,6 +11,7 @@ from contextlib import closing
 from datetime import UTC, datetime
 from getpass import getpass
 from pathlib import Path
+from threading import Lock
 from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -20,6 +21,7 @@ import adapters
 import compliance
 import engine
 import identity
+import inventory
 import routing
 import vendors
 
@@ -134,31 +136,82 @@ def audit_report(rules, version):
     )
 
 
-def api(db, route, data, user="demo", role="demo"):
+class ActiveVersion:
+    """Cache privé à une instance. Les versions acceptées sont immuables.
+
+    La version est relue dans la transaction courante. Identités, historique,
+    sessions et résultats de flux ne sont jamais partagés entre les requêtes.
+    """
+
+    def __init__(self):
+        self.lock = Lock()
+        self.version = None
+
+    def snapshot(self, db, route):
+        version = db.execute(
+            "SELECT id FROM versions WHERE status='accepted' ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+        with self.lock:
+            if self.version != version:
+                rules, _ = fetch(db, version)
+                compiled = routing.compile_policy(
+                    topology_for(db, version, rules), rules
+                )
+                self.version, self.rules, self.compiled = version, rules, compiled
+                self.summary = None
+            if route == "state" and self.summary is None:
+                self.summary = (
+                    audit_report(self.rules, version),
+                    routing.graph(self.compiled[0], self.rules),
+                )
+            return version, self.rules, self.compiled, self.summary
+
+
+def api(db, route, data, user="demo", role="demo", cache=None):
     """Appliquer une opération locale dans la transaction ouverte par le serveur."""
     if route == "propose" and role not in ("demo", "editor", "admin"):
         raise PermissionError
     if route == "decide" and role not in ("demo", "reviewer", "admin"):
         raise PermissionError
-    rules, current = fetch(db)
-    topology = topology_for(db, current, rules)
+    if cache and route in ("simulate", "trace", "state"):
+        current, rules, compiled, summary = cache.snapshot(db, route)
+        topology = compiled[0]
+    else:
+        rules, current = fetch(db)
+        topology = topology_for(db, current, rules)
     if route == "trace":
         if data["base"] != current:
             raise ValueError("Version obsolète.")
-        return routing.trace(
-            topology,
-            rules,
-            **{k: data[k] for k in ("device", "src", "dst", "proto", "port")},
+        if data.get("candidate"):
+            candidate = db.execute(
+                "SELECT id FROM versions WHERE id=? AND status='pending' AND base=?",
+                (data["candidate"], current),
+            ).fetchone()
+            if not candidate:
+                raise ValueError("Demande obsolète.")
+            future, number = fetch(db, candidate[0])
+            compiled = routing.compile_policy(topology_for(db, number, future), future)
+        return routing.trace_compiled(
+            compiled
+            if cache or data.get("candidate")
+            else routing.compile_policy(topology, rules),
+            src_port=data.get("src_port"),
+            device=data.get("device"),
+            **{k: data[k] for k in ("src", "dst", "proto", "port")},
         )
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":
         history = db.execute(
             "SELECT id,base,status,note,created,decided,author,decider FROM versions ORDER BY id DESC"
         )
-        report = audit_report(rules, current)
+        report, graph = (
+            summary
+            if cache
+            else (audit_report(rules, current), routing.graph(topology, rules))
+        )
         return {
             "topology": topology,
-            "graph": routing.graph(topology, rules),
+            "graph": graph,
             "report": report,
             "user": user,
             "role": role,
@@ -183,6 +236,14 @@ def api(db, route, data, user="demo", role="demo"):
             if data.get("candidate"):
                 return {"action": "absent", "id": None}
             raise ValueError("Équipement inconnu.")
+        if cache and not data.get("candidate"):
+            return engine.simulate_index(
+                compiled[2].get(data["device"], ()),
+                data["src"],
+                data["dst"],
+                data["proto"],
+                data["port"],
+            )
         return engine.simulate(
             rules, **{k: data[k] for k in ("device", "src", "dst", "proto", "port")}
         )
@@ -209,7 +270,16 @@ def api(db, route, data, user="demo", role="demo"):
             raise ValueError("Indiquez un motif de 1 à 180 caractères.")
         kind = data["kind"]
         updated = topology
-        if kind == "topology":
+        if kind == "snapshot":
+            if data.get("replace"):
+                raise ValueError("Un relevé ne remplace qu’un équipement.")
+            target, updated = inventory.merge(
+                rules,
+                topology,
+                data["device"],
+                json.loads(data["text"], object_pairs_hook=unique_object),
+            )
+        elif kind == "topology":
             target = rules
             updated = routing.normalize(
                 json.loads(data["text"], object_pairs_hook=unique_object), rules
@@ -242,7 +312,7 @@ def api(db, route, data, user="demo", role="demo"):
                         )
                     for key in ("src", "dst"):
                         if not isinstance(row[key], str):
-                            raise ValueError("Adresse IPv4 attendue.")
+                            raise ValueError("Adresse IPv4 ou IPv6 attendue.")
                         adapters.network(row[key])
             incoming = engine.normalize(parsed)
             devices = {r["device"] for r in incoming}
@@ -317,6 +387,8 @@ def create_app(filename, origin, demo=False):
         db.execute("PRAGMA journal_mode=WAL")
         init(db, demo)
 
+    active = ActiveVersion()
+
     @app.after_request
     def headers(response):
         response.headers.update(
@@ -347,7 +419,7 @@ def create_app(filename, origin, demo=False):
     @app.get("/")
     @app.get("/<filename>")
     def static_file(filename="index.html"):
-        if filename not in ("index.html", "style.css", "app.js"):
+        if filename not in ("index.html", "style.css", "app.js", "targets.json"):
             return "", 404
         return send_from_directory(ROOT / "static", filename)
 
@@ -404,7 +476,7 @@ def create_app(filename, origin, demo=False):
                         cookie, secure=secure, httponly=True, samesite="Strict"
                     )
                     return response
-                return api(db, route, data, *who)
+                return api(db, route, data, *who, cache=active)
         except PermissionError:
             return {"error": "Droits insuffisants ou demande personnelle."}, 403
         except (

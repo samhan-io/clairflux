@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Compatibilité par technologie · ClairFlux</title>
+    <link rel="stylesheet" href="../style.css" />
+    <style>
+      main {
+        padding: 42px 0 90px;
+      }
+      h1 {
+        font-size: clamp(2rem, 4vw, 3.8rem);
+        letter-spacing: -0.05em;
+        line-height: 1.08;
+        margin: 18px 0;
+      }
+      main > p {
+        max-width: 850px;
+      }
+      form {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin: 30px 0;
+      }
+      input,
+      select {
+        background: white;
+        border: 1px solid #aac2b8;
+        border-radius: 10px;
+        font: inherit;
+        padding: 14px;
+        max-width: 100%;
+      }
+      input {
+        flex: 1;
+        min-width: 0;
+      }
+      section {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+        gap: 18px;
+      }
+      article {
+        overflow-wrap: anywhere;
+        display: flex;
+        flex-direction: column;
+        background: white;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        padding: 24px;
+      }
+      article[hidden] {
+        display: none;
+      }
+      small,
+      article a,
+      output {
+        color: var(--green);
+        font-weight: 700;
+      }
+      small {
+        align-self: start;
+        padding: 5px 10px;
+        background: #e6f4ec;
+        border-radius: 7px;
+      }
+      h2 {
+        font-size: 1.3rem;
+        letter-spacing: -0.03em;
+        margin: 16px 0;
+      }
+      dl {
+        font-size: 0.92rem;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 10px;
+        margin: 0;
+        padding: 16px 0;
+        border-block: 1px solid var(--line);
+      }
+      dd {
+        margin: 0;
+        text-align: right;
+        font-weight: 600;
+      }
+      dt {
+        color: #506563;
+      }
+      article a {
+        margin-top: auto;
+      }
+      article a:hover {
+        text-decoration: underline;
+      }
+      @media (max-width: 600px) {
+        input {
+          flex-basis: 100%;
+        }
+        article {
+          overflow-wrap: anywhere;
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="nav wrap">
+      <a class="brand" href="../"
+        ><span class="brand-mark">◇</span> ClairFlux</a
+      >
+      <nav>
+        <a href="../manuel/">Manuel</a
+        ><a class="nav-cta" href="../demo/">Démo ↗</a>
+      </nav>
+    </header>
+    <main class="wrap">
+      <small>CLAIRFLUX 0.3.0 · 29 DÉCEMBRE 2026</small>
+      <h1>Compatibilité par technologie</h1>
+      <p>
+        Les versions indiquent les guides et API de référence. Les tests
+        utilisent des réponses simulées. Aucun modèle, firmware ou environnement
+        cloud réel validé. Collecte en lecture seule, sans SSH. Le routage
+        manuel se décrit en JSON.
+      </p>
+      <form role="search">
+        <input
+          type="search"
+          aria-label="Rechercher une technologie"
+          placeholder="Constructeur, version, protocole…"
+        /><select aria-label="Mode de collecte">
+          <option value="">Tous les modes</option>
+          <option>API</option>
+          <option>Fichier</option>
+          <option>Manuel</option>
+          <option>Inventaire</option></select
+        ><output aria-live="polite"></output>
+      </form>
+      <section><!-- cards --></section>
+      <p>
+        <a href="../manuel/">← Manuel</a> ·
+        <a href="https://github.com/samhan-io/clairflux/blob/main/docs/lab.md"
+          >Reproduire les essais ↗</a
+        >
+      </p>
+    </main>
+    <script>
+      const form = document.querySelector("form");
+      function filter() {
+        const q = form.querySelector("input").value.trim().toLowerCase(),
+          mode = form.querySelector("select").value;
+        let count = 0;
+        for (const el of document.querySelectorAll("article")) {
+          el.hidden = Boolean(
+            (mode && el.dataset.mode !== mode) ||
+              !el.textContent.toLowerCase().includes(q),
+          );
+          if (!el.hidden) count++;
+        }
+        form.querySelector("output").value = count
+          ? count + (count > 1 ? " fiches" : " fiche")
+          : "Aucun résultat";
+      }
+      form.onsubmit = (e) => e.preventDefault();
+      form.oninput = filter;
+      filter();
+    </script>
+  </body>
+</html>

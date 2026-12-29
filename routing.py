@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Cartographie et simulation IPv4 hors ligne à partir d'une topologie déclarée."""
+"""Cartographie et simulation IPv4/IPv6 hors ligne à partir d'une topologie déclarée."""
 
+import json
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
-from ipaddress import IPv4Address
+from datetime import datetime
+from ipaddress import IPv4Address, IPv6Address, ip_address
+from pathlib import Path
 
 import engine
+
+TARGETS = {
+    row["id"]: row
+    for row in json.loads(
+        (Path(__file__).parent / "static" / "targets.json").read_text(encoding="utf-8")
+    )
+}
 
 MAX_DEVICES = 2000
 MAX_ROUTES = 2000
 MAX_NAT = 1000
 MAX_HOPS = 512
-NAT_TYPES = ("dnat", "snat")
+NAT_TYPES = ("dnat", "snat", "cgnat")
 
 
 def _object(value, allowed, required, name):
@@ -43,7 +53,7 @@ def _nat_row(row, index):
     required = {"id", "device", "type", "translated_ip"}
     _object(
         row,
-        required | {"src", "dst", "proto", "port", "translated_port"},
+        required | {"src", "dst", "proto", "port", "translated_port", "src_port"},
         required,
         name,
     )
@@ -62,17 +72,144 @@ def _nat_row(row, index):
             engine._flow_address(row["translated_ip"], f"{name}.translated_ip")
         ),
     }
+    family = ip_address(normalized["translated_ip"]).version
+    for side in ("src", "dst"):
+        if family == 6 and row.get(side, "any") == "any":
+            normalized[side] = "::/0"
+        if engine._network(normalized[side], side).version != family:
+            raise ValueError("Changement de famille NAT non pris en charge.")
+    if "src_port" in row:
+        normalized["src_port"] = _flow_port(row["src_port"], "src_port")
+    if kind == "cgnat" and (
+        family != 4
+        or "src_port" not in row
+        or "translated_port" not in row
+        or normalized["proto"] == "any"
+        or engine._network(normalized["src"], "src").prefixlen != 32
+    ):
+        raise ValueError(
+            "CGNAT : liaison IPv4 individuelle, protocole et ports source obligatoires."
+        )
     if "translated_port" in row:
-        if kind != "dnat":
-            raise ValueError(f"{name}.translated_port est réservé au DNAT.")
         normalized["translated_port"] = _flow_port(
             row["translated_port"], f"{name}.translated_port"
         )
     return normalized
 
 
+def _profiles(raw, devices, policy):
+    """Le type est descriptif. Le traitement dépend des fonctions déclarées."""
+    if not isinstance(raw, dict) or raw.keys() - devices:
+        raise ValueError("Équipement de profil inconnu.")
+    profiles = {}
+    for device, node in raw.items():
+        _object(
+            node,
+            {"kind", "filter", "label", "technology", "version", "model"},
+            {"kind"},
+            "profile",
+        )
+        kind = engine._choice(
+            node["kind"],
+            (
+                "firewall",
+                "router",
+                "switch_l3",
+                "bigip",
+                "load_balancer",
+                "gateway",
+                "other",
+                "unknown",
+            ),
+            "kind",
+        )
+        mode = engine._choice(
+            node.get("filter", "rules" if kind == "firewall" else "unknown"),
+            ("rules", "none", "unknown"),
+            "filter",
+        )
+        if mode == "none" and any(r["device"] == device for r in policy):
+            raise ValueError(
+                "Des règles existent sur un équipement déclaré sans filtrage."
+            )
+        profiles[device] = {"kind": kind, "filter": mode}
+        if "technology" in node:
+            key = engine._label(node["technology"], "technology")
+            if key not in TARGETS:
+                raise ValueError("Technologie inconnue.")
+            profiles[device]["technology"] = key
+        for attribute in ("model", "version"):
+            if attribute in node:
+                profiles[device][attribute] = engine._label(node[attribute], attribute)
+        if "label" in node:
+            profiles[device]["label"] = engine._label(node["label"], "label")
+    return profiles
+
+
+def _virtuals(entries, profiles):
+    result = []
+    seen = set()
+    for item in _rows(entries, 256, "virtuals"):
+        keys = {"device", "id", "vip", "proto", "port", "pool", "members"}
+        _object(item, keys | {"snat"}, keys, "virtual")
+        device = engine._label(item["device"], "device")
+        if profiles.get(device, {}).get("kind") not in ("bigip", "load_balancer"):
+            raise ValueError("Profil de répartiteur requis pour un VIP.")
+        vip = engine._flow_address(item["vip"], "vip")
+        protocol = engine._choice(item["proto"], ("tcp", "udp"), "proto")
+        port = _flow_port(item["port"], "port")
+        translation = {}
+        if "snat" in item:
+            snat = item["snat"]
+            if snat != "automap":
+                pool = [
+                    engine._flow_address(a, "snat") for a in _rows(snat, 128, "snat")
+                ]
+                if not pool or any(a.version != vip.version for a in pool):
+                    raise ValueError("Pool SNAT invalide.")
+                snat = sorted({str(a) for a in pool})
+            translation["snat"] = snat
+        key = (device, str(vip), protocol, port)
+        if key in seen:
+            raise ValueError("VIP ambigu.")
+        seen.add(key)
+        members = []
+        for m in _rows(item["members"], 128, "members"):
+            _object(m, {"ip", "port", "state"}, {"ip", "port", "state"}, "member")
+            address = engine._flow_address(m["ip"], "ip")
+            if address.version != vip.version:
+                raise ValueError("VIP et membre de familles différentes.")
+            members.append(
+                {
+                    "ip": str(address),
+                    "port": _flow_port(m["port"], "port"),
+                    "state": engine._choice(
+                        m["state"], ("up", "down", "unknown"), "state"
+                    ),
+                }
+            )
+        result.append(
+            {
+                "device": device,
+                "id": engine._label(item["id"], "id"),
+                "pool": engine._label(item["pool"], "pool"),
+                "vip": str(vip),
+                "proto": protocol,
+                "port": port,
+                "members": members,
+                **translation,
+            }
+        )
+    return result
+
+
 def _normalize(topology, policy):
-    _object(topology, {"devices", "routes", "nat"}, set(), "La topologie")
+    _object(
+        topology,
+        {"devices", "routes", "nat", "profiles", "virtuals"},
+        set(),
+        "La topologie",
+    )
     devices = {
         engine._label(device, "device")
         for device in _rows(topology.get("devices", []), MAX_DEVICES, "devices")
@@ -90,7 +227,7 @@ def _normalize(topology, policy):
     ):
         name = f"routes[{index}]"
         fields = {"device", "prefix", "next_hop"}
-        _object(row, fields, fields, name)
+        _object(row, fields | {"protocol", "observed_at"}, fields, name)
         device = engine._label(row["device"], f"{name}.device")
         prefix = str(engine._network(row["prefix"], f"{name}.prefix"))
         next_hop = row["next_hop"]
@@ -100,9 +237,30 @@ def _normalize(topology, policy):
             raise ValueError(
                 f"{name} référence un équipement absent de devices et de la politique."
             )
+        info = {}
+        if "protocol" in row:
+            protocol = engine._choice(
+                row["protocol"],
+                ("connected", "static", "bgp", "ospf", "isis"),
+                "protocol",
+            )
+            info["protocol"] = protocol
+            if (protocol == "connected") != (next_hop is None):
+                raise ValueError("Un réseau connecté seul admet un prochain saut nul.")
+            if protocol in ("bgp", "ospf", "isis") and "observed_at" not in row:
+                raise ValueError("Horodatage requis pour une route apprise.")
+        if "observed_at" in row:
+            stamp = datetime.fromisoformat(
+                engine._label(row["observed_at"], "observed_at")
+            )
+            if stamp.tzinfo is None:
+                raise ValueError("Fuseau horaire obligatoire.")
+            info["observed_at"] = stamp.isoformat()
         key = (device, prefix, next_hop)
         if key not in seen_routes:
-            routes.append({"device": device, "prefix": prefix, "next_hop": next_hop})
+            routes.append(
+                {"device": device, "prefix": prefix, "next_hop": next_hop, **info}
+            )
             seen_routes.add(key)
 
     nat = []
@@ -120,7 +278,24 @@ def _normalize(topology, policy):
             )
         nat.append(entry)
         seen_nat.add(key)
-    return {"devices": sorted(devices), "routes": routes, "nat": nat}
+    profiles = _profiles(topology.get("profiles", {}), devices, policy)
+    virtuals = _virtuals(topology.get("virtuals", []), profiles)
+    if any(
+        n["type"] == "dnat"
+        and profiles.get(n["device"], {}).get("kind") in ("bigip", "load_balancer")
+        for n in nat
+    ):
+        raise ValueError("Utilisez les VIP pour le DNAT du répartiteur.")
+    translated_devices = {v["device"] for v in virtuals if "snat" in v}
+    if any(n["device"] in translated_devices for n in nat):
+        raise ValueError("SNAT du répartiteur et règles NAT locales incompatibles.")
+    return {
+        "devices": sorted(devices),
+        "routes": routes,
+        "nat": nat,
+        "profiles": profiles,
+        "virtuals": virtuals,
+    }
 
 
 def normalize(topology, rules):
@@ -130,10 +305,11 @@ def normalize(topology, rules):
 
 @dataclass(frozen=True)
 class _Flow:
-    src: IPv4Address
-    dst: IPv4Address
+    src: IPv4Address | IPv6Address
+    dst: IPv4Address | IPv6Address
     proto: str
     port: int
+    src_port: int | None = None
 
     def as_json(self):
         return {
@@ -141,6 +317,7 @@ class _Flow:
             "dst": str(self.dst),
             "proto": self.proto,
             "port": self.port,
+            "src_port": self.src_port,
         }
 
     def matches(self, criteria):
@@ -151,7 +328,7 @@ class _Flow:
 class _Translation:
     row: dict
     match: engine._Match
-    address: IPv4Address
+    address: IPv4Address | IPv6Address
     port: int | None
 
     @classmethod
@@ -159,13 +336,13 @@ class _Translation:
         return cls(
             row,
             engine._Match.from_rule(row),
-            IPv4Address(row["translated_ip"]),
+            ip_address(row["translated_ip"]),
             row.get("translated_port"),
         )
 
     def apply(self, flow):
-        if self.row["type"] == "snat":
-            return replace(flow, src=self.address)
+        if self.row["type"] in ("snat", "cgnat"):
+            return replace(flow, src=self.address, src_port=self.port or flow.src_port)
         return replace(flow, dst=self.address, port=self.port or flow.port)
 
     def conflicts_with(self, other):
@@ -174,7 +351,13 @@ class _Translation:
         first = max(a.ports[0], b.ports[0])
         last = min(a.ports[1], b.ports[1])
         if (
-            first > last
+            a.source.version != b.source.version
+            or (
+                self.row.get("src_port")
+                and other.row.get("src_port")
+                and self.row["src_port"] != other.row["src_port"]
+            )
+            or first > last
             or not a.source.overlaps(b.source)
             or not a.destination.overlaps(b.destination)
             or (a.protocol != b.protocol and "any" not in (a.protocol, b.protocol))
@@ -184,6 +367,8 @@ class _Translation:
             return True
         if self.port == other.port:
             return False
+        if self.row["type"] != "dnat":
+            return True
         return not (first == last and (self.port or first) == (other.port or first))
 
 
@@ -198,7 +383,9 @@ def _policy_index(policy):
 def _nat_index(nat):
     result = defaultdict(list)
     for row in nat:
-        result[row["device"], row["type"]].append(_Translation.from_row(row))
+        result[row["device"], "dnat" if row["type"] == "dnat" else "snat"].append(
+            _Translation.from_row(row)
+        )
     return result
 
 
@@ -248,6 +435,7 @@ def graph(topology, rules):
             "id": f"device:{device}",
             "label": device,
             "type": "device",
+            "kind": topology["profiles"].get(device, {}).get("kind", "firewall"),
             "rule_count": counts[device],
         }
         for device in topology["devices"]
@@ -286,6 +474,25 @@ def graph(topology, rules):
         edges.append(dict(source=network(row["src"]), target=device, **annotation))
         edges.append(dict(source=device, target=network(row["dst"]), **annotation))
 
+    for v in topology["virtuals"]:
+        device = "device:" + v["device"]
+        edges.append(
+            {
+                "source": network(v["vip"]),
+                "target": device,
+                "type": "vip",
+                "label": v["id"],
+            }
+        )
+        for m in v["members"]:
+            edges.append(
+                {
+                    "source": device,
+                    "target": network(m["ip"]),
+                    "type": "pool",
+                    "label": v["pool"] + " · " + m["state"],
+                }
+            )
     for row in topology["nat"]:
         device = f"device:{row['device']}"
         address = network(row["translated_ip"])
@@ -308,9 +515,21 @@ def graph(topology, rules):
 def _translate(entries, flow, hop, kind):
     """Applique une traduction, ou signale les traductions incompatibles."""
     candidates = defaultdict(list)
+    unknown = False
+    matched_type = kind
     for entry in entries:
         if flow.matches(entry.match):
+            expected = entry.row.get("src_port")
+            if expected and flow.src_port != expected:
+                if flow.src_port is None or entry.row["type"] == "cgnat":
+                    unknown = True
+                continue
+            if entry.row["type"] == "cgnat":
+                matched_type = "cgnat"
             candidates[entry.apply(flow)].append(entry.row["id"])
+    if unknown and (not candidates or flow.src_port is None or matched_type != "cgnat"):
+        hop["missing_binding"] = True
+        return None
     if len(candidates) > 1:
         hop["candidates"] = [
             {"type": kind, "ids": ids, "output": output.as_json()}
@@ -324,7 +543,7 @@ def _translate(entries, flow, hop, kind):
         {
             "id": ids[0],
             "ids": ids,
-            "type": kind,
+            "type": matched_type,
             "before": flow.as_json(),
             "after": output.as_json(),
         }
@@ -343,20 +562,10 @@ def _matching_routes(entries, destination):
     return [row for length, row in matched if length == longest]
 
 
-def trace(topology, rules, device, src, dst, proto, port):
-    """Suit un flux en appliquant DNAT, filtrage, routage et SNAT à chaque saut."""
+def compile_policy(topology, rules):
+    """Valider les données une fois par version et indexer les critères ordonnés."""
     policy = engine.normalize(rules)
     topology = _normalize(topology, policy)
-    device = engine._label(device, "device")
-    if device not in topology["devices"]:
-        raise ValueError("Équipement de départ inconnu.")
-    flow = _Flow(
-        engine._flow_address(src, "src"),
-        engine._flow_address(dst, "dst"),
-        engine._choice(proto, ("tcp", "udp"), "proto"),
-        _flow_port(port, "port"),
-    )
-
     route_index = defaultdict(list)
     for row in topology["routes"]:
         route_index[row["device"]].append(
@@ -364,6 +573,47 @@ def trace(topology, rules, device, src, dst, proto, port):
         )
     policy_index = _policy_index(policy)
     nat_index = _nat_index(topology["nat"])
+    return topology, dict(route_index), dict(policy_index), dict(nat_index)
+
+
+def trace(topology, rules, device, src, dst, proto, port, src_port=None):
+    return trace_compiled(
+        compile_policy(topology, rules), device, src, dst, proto, port, src_port
+    )
+
+
+def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
+    """Chaque simulation conserve ses seuls états de flux, sans modifier les index."""
+    topology, route_index, policy_index, nat_index = compiled
+    flow = _Flow(
+        engine._flow_address(src, "src"),
+        engine._flow_address(dst, "dst"),
+        engine._choice(proto, ("tcp", "udp"), "proto"),
+        _flow_port(port, "port"),
+        _flow_port(src_port, "src_port") if src_port not in ("", None) else None,
+    )
+    if flow.src.version != flow.dst.version:
+        raise ValueError("Familles IPv4/IPv6 différentes.")
+    if device in ("", None):
+        direct = [
+            (engine._network(r["prefix"], "prefix"), r)
+            for r in topology["routes"]
+            if r["next_hop"] is None and not r["prefix"].endswith("/0")
+        ]
+        choices = _matching_routes(direct, flow.src)
+        if len(choices) != 1:
+            return {
+                "status": "ambiguous_source" if choices else "unknown_source",
+                "hops": [],
+                "flow": flow.as_json(),
+                "message": "Sélectionnez le départ. Aucun réseau connecté unique pour ce poste.",
+                "candidates": choices,
+            }
+        device = choices[0]["device"]
+    device = engine._label(device, "device")
+    if device not in topology["devices"]:
+        raise ValueError("Équipement de départ inconnu.")
+
     seen = set()
     hops = []
 
@@ -388,31 +638,83 @@ def trace(topology, rules, device, src, dst, proto, port):
             "route": None,
             "nat": [],
         }
+        profile = topology["profiles"].get(
+            device, {"kind": "firewall", "filter": "rules"}
+        )
+        hop["profile"] = profile
         hops.append(hop)
+        if profile["filter"] == "unknown":
+            return result(
+                "unknown_filter",
+                f"Filtrage non renseigné sur {device}. Précisez le profil de cet équipement.",
+            )
 
-        translated = _translate(nat_index[device, "dnat"], flow, hop, "dnat")
+        translated = _translate(nat_index.get((device, "dnat"), ()), flow, hop, "dnat")
         if translated is None:
+            if hop.get("missing_binding"):
+                return result(
+                    "unknown_binding",
+                    "Port source ou correspondance NAT manquante sur " + device,
+                )
             return result(
                 "ambiguous_nat",
                 f"Plusieurs traductions DNAT correspondent sur {device}.",
             )
         flow = translated
-        decision = next(
-            (row for row, criteria in policy_index[device] if flow.matches(criteria)),
-            None,
-        )
-        if decision is None:
-            hop["policy"] = {"action": "deny", "id": None}
-            return result(
-                "denied", f"Le filtrage par défaut refuse le flux sur {device}."
+        if profile["filter"] == "rules":
+            decision = next(
+                (
+                    row
+                    for row, criteria in policy_index.get(device, ())
+                    if flow.matches(criteria)
+                ),
+                None,
             )
-        hop["policy"] = {"action": decision["action"], "id": decision["id"]}
-        if decision["action"] == "deny":
-            return result(
-                "denied", f"La règle {decision['id']} refuse le flux sur {device}."
-            )
+            if decision is None:
+                hop["policy"] = {"action": "deny", "id": None}
+                return result(
+                    "denied", f"Le filtrage par défaut refuse le flux sur {device}."
+                )
+            hop["policy"] = {"action": decision["action"], "id": decision["id"]}
+            if decision["action"] == "deny":
+                return result(
+                    "denied", f"La règle {decision['id']} refuse le flux sur {device}."
+                )
 
-        routes = _matching_routes(route_index[device], flow.dst)
+        if profile["kind"] in ("bigip", "load_balancer"):
+            vip = next(
+                (
+                    v
+                    for v in topology["virtuals"]
+                    if v["device"] == device
+                    and v["vip"] == str(flow.dst)
+                    and v["port"] == flow.port
+                    and v["proto"] == flow.proto
+                ),
+                None,
+            )
+            if not vip:
+                return result(
+                    "unknown_vip", f"Aucun VIP correspondant déclaré sur {device}."
+                )
+            hop["virtual"] = {"id": vip["id"], "vip": vip["vip"], "pool": vip["pool"]}
+            members = [m for m in vip["members"] if m["state"] != "down"]
+            if not members:
+                return result("no_member", "Aucun membre disponible déclaré.")
+            if len(members) != 1 or members[0]["state"] != "up":
+                hop["candidates"] = members
+                return result(
+                    "unknown_member",
+                    "Membre du pool indéterminé. Consultez les candidats.",
+                )
+            member = members[0]
+            flow = replace(
+                flow, dst=ip_address(member["ip"]), port=member["port"], src_port=None
+            )
+            hop["virtual"]["member"] = member
+            hop["output"] = flow.as_json()
+
+        routes = _matching_routes(route_index.get(device, ()), flow.dst)
         if not routes:
             return result(
                 "no_route", f"Aucune route déclarée vers {flow.dst} sur {device}."
@@ -426,8 +728,32 @@ def trace(topology, rules, device, src, dst, proto, port):
         (route,) = routes
         hop["route"] = route
 
-        translated = _translate(nat_index[device, "snat"], flow, hop, "snat")
+        # Une adresse automap dépend notamment de l’interface de sortie.
+        if profile["kind"] in ("bigip", "load_balancer") and "snat" in vip:
+            pool = vip["snat"]
+            if pool == "automap" or len(pool) != 1:
+                hop["candidates"] = pool
+                return result(
+                    "unknown_binding", "Adresse SNAT du répartiteur indéterminée."
+                )
+            before = flow.as_json()
+            flow = replace(flow, src=ip_address(pool[0]), src_port=None)
+            hop["output"] = flow.as_json()
+            hop["nat"].append(
+                {
+                    "id": vip["id"],
+                    "type": "snat",
+                    "before": before,
+                    "after": flow.as_json(),
+                }
+            )
+        translated = _translate(nat_index.get((device, "snat"), ()), flow, hop, "snat")
         if translated is None:
+            if hop.get("missing_binding"):
+                return result(
+                    "unknown_binding",
+                    "Port source ou correspondance NAT manquante sur " + device,
+                )
             return result(
                 "ambiguous_nat",
                 f"Plusieurs traductions SNAT correspondent sur {device}.",

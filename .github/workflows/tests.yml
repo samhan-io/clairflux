@@ -23,6 +23,7 @@ jobs:
       - run: ruff check .
       - run: node --check static/app.js
       - run: python build_demo.py
+      - run: python -m lab.load --quick
       - name: Parcours Chromium
         if: runner.os == 'Linux'
         run: |

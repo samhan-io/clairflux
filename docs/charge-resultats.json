@@ -1,0 +1,117 @@
+{
+  "python": "3.14.11",
+  "waitress": "3.0.2",
+  "threads": 6,
+  "rules": 1000,
+  "repeats": 20,
+  "results": [
+    {
+      "users": 1,
+      "operation": "state",
+      "requests": 20,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.8322,
+      "success_rps": 24.03,
+      "p50_ms": 21.92,
+      "p95_ms": 36.84,
+      "max_ms": 395.94
+    },
+    {
+      "users": 1,
+      "operation": "trace",
+      "requests": 20,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.1261,
+      "success_rps": 158.58,
+      "p50_ms": 4.75,
+      "p95_ms": 17.52,
+      "max_ms": 23.96
+    },
+    {
+      "users": 1,
+      "operation": "simulate",
+      "requests": 20,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.2491,
+      "success_rps": 80.29,
+      "p50_ms": 14.81,
+      "p95_ms": 26.4,
+      "max_ms": 27.32
+    },
+    {
+      "users": 4,
+      "operation": "state",
+      "requests": 80,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.6392,
+      "success_rps": 125.15,
+      "p50_ms": 27.25,
+      "p95_ms": 49.03,
+      "max_ms": 69.35
+    },
+    {
+      "users": 4,
+      "operation": "trace",
+      "requests": 80,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.3197,
+      "success_rps": 250.25,
+      "p50_ms": 9.56,
+      "p95_ms": 30.86,
+      "max_ms": 52.98
+    },
+    {
+      "users": 4,
+      "operation": "simulate",
+      "requests": 80,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.3114,
+      "success_rps": 256.93,
+      "p50_ms": 9.65,
+      "p95_ms": 30.99,
+      "max_ms": 46.18
+    },
+    {
+      "users": 12,
+      "operation": "state",
+      "requests": 240,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 1.5603,
+      "success_rps": 153.82,
+      "p50_ms": 72.61,
+      "p95_ms": 105.22,
+      "max_ms": 144.62
+    },
+    {
+      "users": 12,
+      "operation": "trace",
+      "requests": 240,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.4629,
+      "success_rps": 518.45,
+      "p50_ms": 20.42,
+      "p95_ms": 34.21,
+      "max_ms": 46.49
+    },
+    {
+      "users": 12,
+      "operation": "simulate",
+      "requests": 240,
+      "errors": 0,
+      "error_types": {},
+      "seconds": 0.4787,
+      "success_rps": 501.32,
+      "p50_ms": 20.52,
+      "p95_ms": 35.73,
+      "max_ms": 47.93
+    }
+  ]
+}

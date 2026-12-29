@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing
 
 from app import ROOT, api, encode, init
+from tools.catalog import build
 
 
 def snapshot():
@@ -30,7 +31,7 @@ def snapshot():
             row["id"]: api(db, "review", row, **viewer) for row in state["history"]
         }
         samples = {}
-        for device in state["topology"]["devices"]:
+        for device in dict.fromkeys(r["device"] for r in rows):
             for port in ("443", "22", "53"):
                 flow = {
                     "base": 1,
@@ -47,7 +48,35 @@ def snapshot():
                     ),
                     "trace": api(db, "trace", flow, **viewer),
                 }
+        scenarios = [
+            ("IPv4 · SNAT et DNAT", "10.10.1.5", "10.20.0.10", ""),
+            ("IPv6 · route BGP", "2001:db8:10::5", "2001:db8:20::10", ""),
+            ("CGNAT · liaison connue", "100.64.1.5", "192.0.2.10", "41234"),
+            ("CGNAT · port inconnu", "100.64.1.5", "192.0.2.10", ""),
+        ]
+        scenarios.extend(
+            [
+                ("Switch L3 → routeur → BIG-IP", "10.90.0.5", "192.0.2.200", ""),
+                ("Transit inconnu", "10.90.0.5", "192.0.2.201", ""),
+            ]
+        )
+        for label, src, dst, sport in scenarios:
+            samples[label] = api(
+                db,
+                "trace",
+                {
+                    "base": 1,
+                    "device": "",
+                    "src": src,
+                    "dst": dst,
+                    "src_port": sport,
+                    "proto": "tcp",
+                    "port": "443",
+                },
+                **viewer,
+            )
         return {
+            "scenarios": scenarios,
             "session": viewer,
             "state": state,
             "reviews": reviews,
@@ -56,6 +85,7 @@ def snapshot():
 
 
 if __name__ == "__main__":
+    build()
     out = ROOT / "site/demo"
     out.mkdir(exist_ok=True)
     src = ROOT / "static"

@@ -153,7 +153,13 @@ class RoutingTest(unittest.TestCase):
         rules = [rule("A", dst="198.51.100.10"), rule("A", id="02", enabled=False)]
         result = routing.graph(topology, rules)
         self.assertIn(
-            {"id": "device:A", "label": "A", "type": "device", "rule_count": 1},
+            {
+                "id": "device:A",
+                "label": "A",
+                "type": "device",
+                "kind": "firewall",
+                "rule_count": 1,
+            },
             result["nodes"],
         )
         self.assertEqual(
@@ -174,9 +180,9 @@ class RoutingTest(unittest.TestCase):
         self.assertEqual(expected["nat"][0]["src"], "0.0.0.0/0")
         self.assertEqual(routing.normalize(expected, [rule("A")]), expected)
         for invalid in (
-            {"routes": [route("A", "2001:db8::/32")]},
+            {"routes": [route("A", "2001:db8::/129")]},
             {"routes": [route("A", "0.0.0.0/0", "unlisted")]},
-            {"nat": [nat("A", "a", "203.0.113.1", kind="snat", translated_port=80)]},
+            {"nat": [nat("A", "a", "203.0.113.1", kind="snat", translated_port=0)]},
             {"nat": [nat("A", "a", "203.0.113.1")] * 2},
         ):
             with self.subTest(topology=invalid), self.assertRaises(ValueError):

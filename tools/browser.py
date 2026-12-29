@@ -39,6 +39,13 @@ def explore(page):
     assert "sélectionné" in page.locator("#map-selection").inner_text()
     navigate(page, "Tracer le chemin")
     page.locator("#trace-result").get_by_text("Statut : delivered").wait_for()
+    for index, status in enumerate(
+        ["delivered", "delivered", "unknown_binding", "delivered", "unknown_filter"], 1
+    ):
+        page.locator("select[name=scenario]").select_option(index=index)
+        navigate(page, "Tracer le chemin")
+        page.locator("#trace-result").get_by_text("Statut : " + status).wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     navigate(page, "Conformité")
     with page.expect_download() as download:
         page.locator("#report-download").click()
@@ -66,6 +73,14 @@ def check():
         with serve(site, 19861) as url:
             page.goto(url + "/index.html")
             page.goto(url + "/manuel/index.html")
+            page.goto(url + "/compatibilite/index.html")
+            page.locator("select").select_option("API")
+            assert page.locator("article:visible").count() >= 6
+            page.locator("input").fill("Azure")
+            assert page.locator("article:visible").count() == 1
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url + "/demo/index.html")
             explore(page)
             assert not page.locator("#import").is_visible()
@@ -78,7 +93,15 @@ def check():
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(url)
             explore(page)
-            print("PASS mobile et suivi de chemin")
+            navigate(page, "Cartographie")
+            navigate(page, "Proposer une topologie")
+            page.get_by_text("Ajouter un équipement du catalogue").click()
+            page.locator("#catalog").select_option("fortinet-fortigate")
+            page.locator("#asset").fill("FG-01")
+            navigate(page, "Ajouter au JSON")
+            assert "fortinet-fortigate" in page.locator("dialog textarea").input_value()
+            navigate(page, "Fermer")
+            print("PASS mobile, catalogue et suivi de chemin")
         server = app.create_app(Path(tmp) / "server.sqlite", "http://127.0.0.1:19863")
         password = secrets.token_urlsafe(24)
         with closing(app.connect(Path(tmp) / "server.sqlite")) as db, db:

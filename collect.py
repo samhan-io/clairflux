@@ -10,11 +10,21 @@ import ssl
 from contextlib import closing
 from http.client import HTTPException, HTTPSConnection
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import app
+import connectors
 import identity
+import inventory
 import vendors
+from connectors import aws, bigip, fortiroutes, panroutes, snsroutes
+
+ROUTE_DRIVERS = {
+    "snsroutes": snsroutes,
+    "fortiroutes": fortiroutes,
+    "panroutes": panroutes,
+}
 
 LIMIT = 2_000_000
 
@@ -69,7 +79,39 @@ def read_export(source, remote=False, bearer=False):
 
 def submit(database, account, kind, device, text):
     """Sérialiser le contrôle des doublons et la création dans une transaction."""
+    if kind == "snapshot":
+        return submit_change(
+            database,
+            account,
+            kind,
+            device,
+            json.loads(text, object_pairs_hook=app.unique_object),
+            snapshot=True,
+        )
     incoming = vendors.parse(kind, text, device)
+    return submit_rows(database, account, kind, device, incoming)
+
+
+def submit_rows(database, account, kind, device, incoming):
+    """Le serveur revalide chaque règle. Une collecte ne peut jamais décider."""
+    incoming = app.engine.normalize(incoming)
+    if not incoming or any(row["device"] != device for row in incoming):
+        raise ValueError("Équipement incohérent.")
+    return submit_change(database, account, kind, device, incoming)
+
+
+def submit_change(
+    database,
+    account,
+    kind,
+    device,
+    incoming,
+    *,
+    ltm=False,
+    route_driver=None,
+    snapshot=False,
+):
+    """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
     uri = Path(database).resolve(strict=True).as_uri() + "?mode=rw"
     with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db, db:
@@ -85,26 +127,83 @@ def submit(database, account, kind, device, text):
         ):
             raise PermissionError
         active, base = app.fetch(db)
-        if [r for r in active if r["device"] == device] == incoming:
+        previous = app.topology_for(db, base, active)
+        proposal = "json"
+        if snapshot:
+            target, topology = inventory.merge(active, previous, device, incoming)
+            proposal = "snapshot"
+        elif route_driver:
+            target = active
+            topology = inventory.replace_routes(
+                previous, active, device, incoming, route_driver == "snsroutes"
+            )
+            proposal = "topology"
+        elif ltm:
+            proposal = "topology"
+            target = active
+            ids = {v["id"] for v in incoming["virtuals"]}
+            new = {
+                **previous,
+                "devices": sorted(set(previous["devices"]) | {device}),
+                "profiles": {
+                    **previous["profiles"],
+                    device: previous["profiles"].get(
+                        device, {"kind": "bigip", "filter": "unknown"}
+                    ),
+                },
+            }
+            new["virtuals"] = [
+                v
+                for v in previous["virtuals"]
+                if not (v["device"] == device and v["id"] in ids)
+            ] + incoming["virtuals"]
+            if incoming["routes"] is not None:
+                new["routes"] = [
+                    r
+                    for r in previous["routes"]
+                    if r["device"] != device
+                    or r.get(
+                        "protocol", "connected" if r["next_hop"] is None else "static"
+                    )
+                    != "static"
+                ] + incoming["routes"]
+            topology = app.routing.normalize(new, target)
+            if topology == previous:
+                return {"status": "unchanged", "id": base}
+        else:
+            if [r for r in active if r["device"] == device] == incoming:
+                return {"status": "unchanged", "id": base}
+            target = [r for r in active if r["device"] != device] + incoming
+            topology = app.routing.normalize(previous, target)
+        if target == active and topology == previous:
             return {"status": "unchanged", "id": base}
-        target = [r for r in active if r["device"] != device] + incoming
-        topology = app.routing.normalize(app.topology_for(db, base, active), target)
+
+        def signature(value):
+            if not route_driver:
+                return value
+            return {
+                **value,
+                "routes": [
+                    {k: v for k, v in r.items() if k != "observed_at"}
+                    for r in value["routes"]
+                ],
+            }
+
         for row in db.execute(
             "SELECT id,rules,topology FROM versions WHERE status='pending' AND base=?",
             (base,),
         ):
-            if (
-                json.loads(row["rules"]) == target
-                and json.loads(row["topology"]) == topology
-            ):
+            if json.loads(row["rules"]) == target and signature(
+                json.loads(row["topology"])
+            ) == signature(topology):
                 return {"status": "pending", "id": row["id"]}
         result = app.api(
             db,
             "propose",
             {
                 "base": base,
-                "kind": kind,
-                "text": text,
+                "kind": proposal,
+                "text": app.encode(topology if proposal == "topology" else incoming),
                 "device": device,
                 "note": f"Collecte {kind}",
             },
@@ -118,20 +217,107 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("db", "account", "device"):
         parser.add_argument("--" + key, required=True)
-    parser.add_argument("--kind", choices=vendors.PARSERS, required=True)
+    parser.add_argument(
+        "--kind",
+        choices=[*connectors.DRIVERS, *ROUTE_DRIVERS, "bigip", "aws", "snapshot"],
+        required=True,
+    )
     group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--aws", action="store_true")
     group.add_argument("--file")
     group.add_argument("--url")
+    group.add_argument("--api", metavar="https://hote[:port]")
+    parser.add_argument("--options", type=Path, help="Fichier JSON sans identifiants")
+    parser.add_argument("--ca-file")
+    parser.add_argument("--username", default="")
     parser.add_argument("--bearer", action="store_true")
     args = parser.parse_args()
     try:
+        if args.api or args.aws:
+            if args.aws != (args.kind == "aws") or args.kind == "snapshot":
+                parser.error("Mode de collecte incohérent.")
+            if args.bearer:
+                parser.error("--bearer est réservé aux dépôts d’exports.")
+            options = (
+                json.loads(
+                    args.options.read_text(encoding="utf-8-sig"),
+                    object_pairs_hook=app.unique_object,
+                )
+                if args.options
+                else {}
+            )
+            if args.aws:
+                if args.ca_file or args.username:
+                    parser.error("AWS utilise la configuration du SDK.")
+                device = app.engine._label(args.device, "device")
+                rows = aws.fetch(SimpleNamespace(device=device), options)
+                print(
+                    json.dumps(
+                        submit_rows(args.db, args.account, "API AWS", device, rows)
+                    )
+                )
+                return
+            client = connectors.Client(
+                args.api,
+                args.device,
+                os.getenv("CLAIRFLUX_API_SECRET"),
+                args.username,
+                args.ca_file,
+            )
+            if args.kind in ROUTE_DRIVERS:
+                routes = ROUTE_DRIVERS[args.kind].fetch(client, options)
+                result = submit_change(
+                    args.db,
+                    args.account,
+                    "API " + args.kind,
+                    client.device,
+                    routes,
+                    route_driver=args.kind,
+                )
+                print(json.dumps({**result, "routes": len(routes)}))
+                return
+            if args.kind == "bigip":
+                change = bigip.fetch(client, options)
+                print(
+                    json.dumps(
+                        submit_change(
+                            args.db,
+                            args.account,
+                            "API BIG-IP",
+                            client.device,
+                            change,
+                            ltm=True,
+                        )
+                    )
+                )
+                return
+            rows = connectors.fetch(args.kind, client, options)
+            result = submit_rows(
+                args.db, args.account, "API " + args.kind, client.device, rows
+            )
+            print(json.dumps({**result, "rules": len(rows)}))
+            return
+        if args.kind not in (*vendors.PARSERS, "snapshot"):
+            parser.error("Ce connecteur exige --api.")
+        if args.options or args.ca_file or args.username:
+            parser.error("Options réservées à --api.")
         text = read_export(
             args.url if args.url is not None else args.file,
             args.url is not None,
             args.bearer,
         )
         print(json.dumps(submit(args.db, args.account, args.kind, args.device, text)))
-    except ValueError, OSError, HTTPException, sqlite3.Error:
+    except (
+        ValueError,
+        OSError,
+        HTTPException,
+        sqlite3.Error,
+        AttributeError,
+        KeyError,
+        TypeError,
+        RecursionError,
+        OverflowError,
+    ):
         parser.exit(
             1,
             "Collecte refusée. Vérifier la source, le format, la base et le compte technique.\n",

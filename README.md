@@ -2,17 +2,17 @@
 
 Un projet de **Thomas SAUTIER [@Samhan](https://github.com/samhan-io)**.
 
-Retrouver la règle qui décide d’un accès, suivre le trajet d’un paquet IPv4 et faire relire une modification avant de l’accepter dans l’inventaire. ClairFlux s’installe sur un poste ou sur un serveur de l’équipe réseau.
+Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4 ou IPv6 entre commutateurs L3, routeurs, pare-feu et répartiteurs et faire relire une modification avant de l’accepter dans l’inventaire. ClairFlux s’installe sur un poste ou sur un serveur de l’équipe réseau.
 
-**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route](FEUILLE-DE-ROUTE.md) · [Nouveautés](NOUVEAUTES.md)
+**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Compatibilité par technologie](docs/compatibilite.md) · [Laboratoires](docs/lab.md) · [Changements](docs/changements.md) · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route](FEUILLE-DE-ROUTE.md) · [Nouveautés](NOUVEAUTES.md)
 
 [![Tests](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml/badge.svg)](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml) [![Licence GPLv3](https://img.shields.io/badge/licence-GPLv3-007b70)](LICENSE)
 
-> **Bêta 0.2.0.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+> **Bêta 0.3.0.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
-*English — Self-hosted firewall policy review, IPv4 path tracing, static NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
+*English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 
-![Tableau de bord avec trois pare-feu de démonstration et quatorze alertes](site/dashboard.png)
+![Tableau de bord de démonstration](site/dashboard.png)
 
 ## Où en est le projet ?
 
@@ -22,11 +22,11 @@ Les [cinq niveaux](FEUILLE-DE-ROUTE.md) indiquent les vérifications réalisées
 |---|---|---|
 | [Inventaire et règles](IMPORTS.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | JSON, CSV, ACL Cisco ASA et chaîne FORWARD iptables |
 | [Lecteurs constructeurs](VENDORS.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Extraits FortiGate, PAN-OS, Check Point et scripts Stormshield |
-| [Collecte](docs/collecte.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Fichier ou dépôt HTTPS, proposition soumise à revue |
-| [Carte et chemins](ROUTING.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Carte calculée, routes déclarées, DNAT et SNAT statiques |
+| [Collecte](docs/collecte.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | [API et profils](docs/compatibilite.md), [inventaire normalisé](docs/inventaire.md) et revue sur données synthétiques |
+| [Carte et chemins](ROUTING.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | IPv4/IPv6, routes actives importées, SNAT, DNAT, PAT, liaisons CGNAT et VIP |
 | [Rapport](COMPLIANCE.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Constats par règle et références NIST indicatives |
 | [Revue en équipe](docs/exploitation.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Quatre rôles, double contrôle, journal et reprise de version |
-| [Annuaire](docs/exploitation.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Liaison LDAPS testée sur OpenLDAP. Format UPN prévu pour AD, à confirmer sur domaine Windows |
+| [Annuaire](docs/exploitation.md) | ![4 sur 5](docs/jauges/4.svg) 4/5 | Liaison LDAPS testée sur OpenLDAP. UPN testé sur Samba AD, à confirmer sur domaine Windows |
 
 ## Essayer en trois minutes
 
@@ -60,9 +60,9 @@ Aucun compte initial. Le serveur démarre avec un inventaire vide. Chaque approb
 ## Limites à connaître
 
 - Un import remplace la politique entière de chaque équipement fourni. Le remplacement global efface aussi la topologie. Relire les suppressions proposées. Utiliser un identifiant par contexte de filtrage.
-- Les profils constructeurs sont partiels. La collecte lit un export préparé par l’exploitant. Les sessions natives de gestion et la découverte du réseau ne sont pas incluses.
-- IPv4 TCP et UDP, 1 000 règles par version, 256 équipements, 2 000 routes, 1 000 entrées NAT. Les POST JSON sont limités à 2 000 000 octets, enveloppe comprise.
-- Le calcul applique la première règle active correspondante. Le masquage requiert une règle antérieure couvrant seule tous les critères. Le routage dynamique, l’état des sessions et le chemin retour restent hors modèle. Une simulation ne prouve pas qu’un service est accessible.
+- Les profils constructeurs sont partiels. Les API lisent des sous-ensembles documentés. Aucune découverte automatique.
+- IPv4/IPv6 TCP et UDP, 1 000 règles par version, 2 000 équipements, 2 000 routes, 1 000 entrées NAT. Les POST JSON sont limités à 2 000 000 octets, enveloppe comprise.
+- Le calcul applique la première règle active correspondante. Le masquage requiert une règle antérieure couvrant seule tous les critères. La convergence dynamique, l’état des sessions et le chemin retour restent hors modèle. Une simulation ne prouve pas qu’un service est accessible.
 - Serveur unique, base SQLite locale. Prévoir des essais de charge, un contrôle des journaux, un exercice de restauration et une revue de sécurité avant mise en service. Les références NIST ne constituent pas une certification.
 
 ## Tester et participer

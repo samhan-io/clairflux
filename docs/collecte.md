@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Collecte ponctuelle ou planifiée
 
-Le script [collect.py](../collect.py) lit un fichier ou un dépôt HTTPS explicite fourni par l’exploitant. Il ne découvre aucun équipement et ne contacte aucune API constructeur prédéfinie. Le dépôt doit livrer le texte UTF-8 d’un des [quatre profils pris en charge](../VENDORS.md), dans la limite de 2 000 000 octets. Vérifier que le fichier représente la totalité des règles à remplacer pour cet équipement. Un extrait incomplet pourrait proposer la suppression des règles absentes.
+Le script [collect.py](../collect.py) lit un fichier ou un dépôt HTTPS explicite fourni par l’exploitant. Le mode --api interroge directement une cible configurée. Consulter les [fiches de compatibilité](compatibilite.md). Le dépôt doit livrer le texte UTF-8 d’un des [quatre profils pris en charge](../VENDORS.md), dans la limite de 2 000 000 octets. Vérifier que le fichier représente la totalité des règles à remplacer pour cet équipement. Un extrait incomplet pourrait proposer la suppression des règles absentes.
 
 ## Préparation
 
@@ -13,7 +13,28 @@ python app.py --db policies.sqlite --account svc-collecte --role editor
 
 La commande de collecte vérifie le nom, le fournisseur et le rôle directement en base. Elle ne demande pas le mot de passe du compte. La frontière de confiance est le compte système qui exécute la commande. Il doit pouvoir écrire dans le fichier SQLite et son répertoire. Cette permission permet de modifier la base indépendamment des rôles de l’application. Réserver ces droits, les scripts, les paramètres de la tâche et les sources à des opérateurs habilités. Ne jamais exposer cet outil comme service Web.
 
-## Exécution
+## Collecter par API
+
+Injecter CLAIRFLUX_API_SECRET depuis le gestionnaire de secrets du processus, sans le passer sur la ligne de commande. Employer un compte de lecture dédié. Le secret est transmis à l’origine fournie. Vérifier celle-ci et protéger les fichiers de tâche. Le certificat est contrôlé avec les autorités système ou --ca-file. Les redirections sont refusées.
+
+~~~sh
+python collect.py --db policies.sqlite --account svc-collecte --kind fortigate --device agence-lan-wan --api https://fw.example.org --options options.json --ca-file autorite.pem
+~~~
+
+Les noms de connecteurs acceptés sont disponibles avec python collect.py --help. Consulter la [matrice](compatibilite.md). Ajouter --username lecteur pour stormshield, snsroutes et ios. Pour AWS, utiliser --aws à la place de --api avec les identifiants du SDK.
+
+| Technologie | Politique ou services | Routes |
+|---|---|---|
+| F5 LTM | bigip | bigip avec gateways |
+| Fortinet | fortigate ou fortimanager | fortiroutes sur le FortiGate |
+| Palo Alto | panos | panroutes |
+| Stormshield | stormshield | snsroutes |
+
+Pour les commandes de routes séparées, déclarer l’équipement et les prochains sauts au préalable. Employer le même --device pour le même contexte. Approuver chaque demande avant la collecte suivante. FortiGate et PAN-OS remplacent toutes les routes des familles reçues sur ce contexte. SNS remplace uniquement les statiques des familles reçues. Une réponse vide est refusée. Une route inchangée conserve la date de sa dernière modification approuvée. Archiver les dates des collectes indépendamment.
+
+ Les [fiches](compatibilite.md) précisent le contenu JSON des options. Employer un identifiant unique par périmètre, y compris pour deux collectes Check Point de familles différentes. La demande remplace la politique de cet identifiant, sauf BIG-IP qui propose une topologie. Vérifier les suppressions, tracer un flux sur les deux versions puis faire relire la demande. L’approbation met à jour l’inventaire local. Aucune commande de déploiement.
+
+## Exécution sur export
 
 ~~~console
 python collect.py --db policies.sqlite --account svc-collecte --kind fortigate --device lab --file fixtures/vendors/fortigate.conf

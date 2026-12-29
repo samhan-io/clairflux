@@ -1,13 +1,109 @@
 {
-  "devices": ["FW-PAR-01", "FW-NTE-01", "FW-LYS-01"],
+  "devices": [
+    "FW-PAR-01",
+    "FW-NTE-01",
+    "FW-LYS-01",
+    "SW-01",
+    "RTR-01",
+    "ADC-01",
+    "Transit-X"
+  ],
   "routes": [
-    {"device": "FW-PAR-01", "prefix": "10.10.0.0/16", "next_hop": null},
-    {"device": "FW-PAR-01", "prefix": "10.20.0.0/16", "next_hop": null},
-    {"device": "FW-PAR-01", "prefix": "10.20.0.10/32", "next_hop": "FW-NTE-01"},
-    {"device": "FW-NTE-01", "prefix": "10.30.0.0/16", "next_hop": null},
-    {"device": "FW-NTE-01", "prefix": "10.40.0.0/16", "next_hop": null},
-    {"device": "FW-LYS-01", "prefix": "10.50.0.0/16", "next_hop": null},
-    {"device": "FW-LYS-01", "prefix": "10.60.0.0/16", "next_hop": null}
+    {
+      "device": "FW-PAR-01",
+      "prefix": "10.10.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-PAR-01",
+      "prefix": "10.20.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-PAR-01",
+      "prefix": "10.20.0.10/32",
+      "next_hop": "FW-NTE-01"
+    },
+    {
+      "device": "FW-NTE-01",
+      "prefix": "10.30.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-NTE-01",
+      "prefix": "10.40.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-LYS-01",
+      "prefix": "10.50.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-LYS-01",
+      "prefix": "10.60.0.0/16",
+      "next_hop": null
+    },
+    {
+      "device": "FW-PAR-01",
+      "prefix": "2001:db8:10::/64",
+      "next_hop": null,
+      "protocol": "connected",
+      "observed_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "device": "FW-PAR-01",
+      "prefix": "2001:db8:20::/64",
+      "next_hop": "FW-NTE-01",
+      "protocol": "bgp",
+      "observed_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "device": "FW-NTE-01",
+      "prefix": "2001:db8:20::/64",
+      "next_hop": null,
+      "protocol": "connected",
+      "observed_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "device": "FW-LYS-01",
+      "prefix": "100.64.1.0/24",
+      "next_hop": null,
+      "protocol": "connected",
+      "observed_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "device": "FW-LYS-01",
+      "prefix": "192.0.2.0/24",
+      "next_hop": null,
+      "protocol": "connected",
+      "observed_at": "2026-12-29T10:00:00Z"
+    },
+    {
+      "device": "SW-01",
+      "prefix": "10.90.0.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "SW-01",
+      "prefix": "192.0.2.128/25",
+      "next_hop": "RTR-01"
+    },
+    {
+      "device": "RTR-01",
+      "prefix": "192.0.2.200/32",
+      "next_hop": "ADC-01"
+    },
+    {
+      "device": "RTR-01",
+      "prefix": "192.0.2.201/32",
+      "next_hop": "Transit-X"
+    },
+    {
+      "device": "ADC-01",
+      "prefix": "10.91.0.0/24",
+      "next_hop": null
+    }
   ],
   "nat": [
     {
@@ -29,6 +125,59 @@
       "proto": "tcp",
       "port": "443",
       "translated_ip": "10.40.0.20"
+    },
+    {
+      "id": "LYS-CGN-01",
+      "device": "FW-LYS-01",
+      "type": "cgnat",
+      "src": "100.64.1.5",
+      "src_port": 41234,
+      "dst": "192.0.2.10",
+      "proto": "tcp",
+      "port": "443",
+      "translated_ip": "203.0.113.8",
+      "translated_port": 53412
+    }
+  ],
+  "profiles": {
+    "SW-01": {
+      "kind": "switch_l3",
+      "filter": "none"
+    },
+    "RTR-01": {
+      "kind": "router",
+      "filter": "none"
+    },
+    "ADC-01": {
+      "kind": "bigip",
+      "technology":"f5-bigip-ltm","label":"F5 BIG-IP LTM",
+      "filter": "none"
+    },
+    "Transit-X": {
+      "kind": "unknown",
+      "filter": "unknown"
+    }
+  },
+  "virtuals": [
+    {
+      "device": "ADC-01",
+      "id": "web",
+      "vip": "192.0.2.200",
+      "port": 443,
+      "proto": "tcp",
+      "pool": "web-pool",
+      "members": [
+        {
+          "ip": "10.91.0.8",
+          "port": 8443,
+          "state": "up"
+        },
+        {
+          "ip": "10.91.0.9",
+          "port": 8443,
+          "state": "down"
+        }
+      ]
     }
   ]
 }

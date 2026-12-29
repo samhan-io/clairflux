@@ -4,7 +4,7 @@
 import csv
 import io
 import re
-from ipaddress import IPv4Address, IPv4Network
+from ipaddress import IPv4Address, IPv4Network, ip_network
 
 FIELDS = [
     "device",
@@ -25,7 +25,12 @@ def require(condition, message="syntaxe non prise en charge"):
         raise ValueError(message)
 
 
-def network(value):
+def network(value, dual=True):
+    if dual and value == "any6":
+        return value
+    if dual and ":" in value and "%" not in value:
+        net = ip_network(value, strict=True)
+        return str(net) if net.prefixlen else "any6"
     if value == "any":
         return value
     require(re.fullmatch(r"[0-9.]+(?:/[0-9]{1,2})?", value), "CIDR IPv4 attendu")
@@ -36,7 +41,7 @@ def network(value):
     return str(net) if net.prefixlen else "any"
 
 
-def normalize(row):
+def normalize(row, dual=False):
     for field in ("device", "id", "owner"):
         value = row[field]
         require(
@@ -47,7 +52,7 @@ def normalize(row):
             f"champ {field} invalide",
         )
     for field in ("src", "dst"):
-        row[field] = network(row[field])
+        row[field] = network(row[field], dual)
     require(row["proto"] in ("tcp", "udp", "any"), "protocole invalide")
     require(row["action"] in ("allow", "deny"), "action invalide")
     port = row["port"]
@@ -94,7 +99,7 @@ def asa_address(tokens):
     if addr == "host":
         addr = tokens.pop(0)
         require(addr != "any" and "/" not in addr)
-        return network(addr)
+        return network(addr, False)
     try:
         mask = int(IPv4Address(tokens.pop(0)))
         prefix = (mask).bit_count()
@@ -177,7 +182,7 @@ def parse(kind, text, device):
             for values in reader:
                 line = reader.line_num
                 require(len(values) == len(FIELDS), "nombre de colonnes invalide")
-                row = normalize(dict(zip(FIELDS, values)))
+                row = normalize(dict(zip(FIELDS, values)), True)
                 key = row["device"], row["id"]
                 require(key not in seen, "identifiant en double pour cet équipement")
                 seen.add(key)
