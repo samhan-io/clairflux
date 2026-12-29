@@ -1,0 +1,6 @@
+target-version = "py314"
+
+[lint]
+# Les validateurs signalent toute entrée externe invalide par ValueError,
+# y compris si le type JSON reçu ne correspond pas au schéma.
+ignore = ["TRY004"]

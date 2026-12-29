@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Publie exclusivement des réponses calculées sur la maquette en mémoire."""
 
-from contextlib import closing
 import shutil
 import sqlite3
+from contextlib import closing
 
-from app import ROOT, api, init, encode
+from app import ROOT, api, encode, init
 
 
 def snapshot():
@@ -16,15 +16,15 @@ def snapshot():
         change = api(
             db,
             "propose",
-            dict(
-                kind="json",
-                text=encode(rows),
-                editing=True,
-                base=1,
-                note="Essai de restriction HTTPS",
-            ),
+            {
+                "kind": "json",
+                "text": encode(rows),
+                "editing": True,
+                "base": 1,
+                "note": "Essai de restriction HTTPS",
+            },
         )
-        viewer = dict(user="Visiteur", role="viewer")
+        viewer = {"user": "Visiteur", "role": "viewer"}
         state = api(db, "state", {}, **viewer)
         reviews = {
             row["id"]: api(db, "review", row, **viewer) for row in state["history"]
@@ -32,14 +32,14 @@ def snapshot():
         samples = {}
         for device in state["topology"]["devices"]:
             for port in ("443", "22", "53"):
-                flow = dict(
-                    base=1,
-                    device=device,
-                    src="10.10.1.5",
-                    dst="10.20.0.10",
-                    proto="tcp",
-                    port=port,
-                )
+                flow = {
+                    "base": 1,
+                    "device": device,
+                    "src": "10.10.1.5",
+                    "dst": "10.20.0.10",
+                    "proto": "tcp",
+                    "port": port,
+                }
                 samples[f"{device}/{port}"] = {
                     "simulate": api(db, "simulate", flow, **viewer),
                     "after": api(
@@ -47,7 +47,12 @@ def snapshot():
                     ),
                     "trace": api(db, "trace", flow, **viewer),
                 }
-        return dict(session=viewer, state=state, reviews=reviews, samples=samples)
+        return {
+            "session": viewer,
+            "state": state,
+            "reviews": reviews,
+            "samples": samples,
+        }
 
 
 if __name__ == "__main__":

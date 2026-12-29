@@ -4,6 +4,7 @@
 import json
 import re
 from ipaddress import IPv4Network
+
 from defusedxml import ElementTree as ET
 
 import engine
@@ -43,17 +44,17 @@ def net(value):
 
 def rule(key, action, enabled, log, src="any", dst="any", service=("any", "any")):
     check(isinstance(key, str) and key == key.strip())
-    return dict(
-        id=key,
-        action=action,
-        enabled=enabled,
-        log=log,
-        src=net(src),
-        dst=net(dst),
-        proto=service[0],
-        port=service[1],
-        owner="",
-    )
+    return {
+        "id": key,
+        "action": action,
+        "enabled": enabled,
+        "log": log,
+        "src": net(src),
+        "dst": net(dst),
+        "proto": service[0],
+        "port": service[1],
+        "owner": "",
+    }
 
 
 def forti_blocks(lines):
@@ -152,7 +153,16 @@ def panos(text):
         check(entry.tag == "entry")
         fields(entry.attrib, "name", "uuid")
         data = unique((child.tag, child) for child in entry)
-        members = "from to source destination source-user application service category".split()
+        members = [
+            "from",
+            "to",
+            "source",
+            "destination",
+            "source-user",
+            "application",
+            "service",
+            "category",
+        ]
         fields(
             data,
             " ".join(members) + " action disabled log-start log-end",
@@ -299,9 +309,12 @@ def stormshield(text):
         )
 
 
-PARSERS = dict(
-    fortigate=fortigate, panos=panos, checkpoint=checkpoint, stormshield=stormshield
-)
+PARSERS = {
+    "fortigate": fortigate,
+    "panos": panos,
+    "checkpoint": checkpoint,
+    "stormshield": stormshield,
+}
 
 
 def parse(kind, text, device):

@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Collecte sans réseau réel, sur une base serveur éphémère."""
 
-from contextlib import closing
-from pathlib import Path
 import secrets
 import ssl
 import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
 import app
@@ -50,7 +50,7 @@ class CollectionTests(unittest.TestCase):
             app.api(
                 db,
                 "decide",
-                dict(base=1, id=first["id"], status="accepted"),
+                {"base": 1, "id": first["id"], "status": "accepted"},
                 "review",
                 "reviewer",
             )

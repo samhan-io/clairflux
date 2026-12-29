@@ -3,7 +3,8 @@
 
 import sqlite3
 import unittest
-from app import ROOT, api, init, encode
+
+from app import ROOT, api, encode, init
 
 
 class Versions(unittest.TestCase):
@@ -48,14 +49,14 @@ class Versions(unittest.TestCase):
 
     def test_rejection_and_simulation(self):
         rules = self.call("state")["rules"]
-        flow = dict(
-            base=1,
-            device=rules[0]["device"],
-            src="10.10.1.5",
-            dst="10.20.0.10",
-            proto="tcp",
-            port=443,
-        )
+        flow = {
+            "base": 1,
+            "device": rules[0]["device"],
+            "src": "10.10.1.5",
+            "dst": "10.20.0.10",
+            "proto": "tcp",
+            "port": 443,
+        }
         rules[0]["action"] = "deny"
         change = self.propose(kind="json", editing=True, text=encode(rules))
         self.assertEqual(len(self.call("review", id=change)["diff"]), 1)

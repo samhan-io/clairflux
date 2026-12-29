@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Moteur hors ligne pour des règles IPv4 ordonnées par équipement."""
 
+import re
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
-import re
-
 
 MAX_RULES = 1000
 FIELDS = (
@@ -272,9 +271,12 @@ def simulate(rules, device, src, dst, proto, port):
         )
 
     for rule in normalize(rules):
-        if rule["device"] == device and rule["enabled"]:
-            if _Match.from_rule(rule).matches(source, destination, protocol, port):
-                return {"action": rule["action"], "id": rule["id"]}
+        if (
+            rule["device"] == device
+            and rule["enabled"]
+            and _Match.from_rule(rule).matches(source, destination, protocol, port)
+        ):
+            return {"action": rule["action"], "id": rule["id"]}
     return {"action": "deny", "id": None}
 
 

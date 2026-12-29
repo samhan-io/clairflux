@@ -2,17 +2,18 @@
 """ClairFlux · transactions de politique et serveur Web."""
 
 import argparse
-from contextlib import closing
-from datetime import datetime, timezone
-from getpass import getpass
 import json
 import logging
 import os
-from pathlib import Path
 import sqlite3
-from urllib.parse import urlsplit
 import webbrowser
-from flask import Flask, request, jsonify, send_from_directory
+from contextlib import closing
+from datetime import UTC, datetime
+from getpass import getpass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from flask import Flask, jsonify, request, send_from_directory
 from waitress import serve
 
 import adapters
@@ -22,6 +23,7 @@ import identity
 import routing
 import vendors
 
+logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent
 
 
@@ -101,7 +103,7 @@ def diff(before, after):
 
     a, b = index(before), index(after)
     return [
-        dict(device=d, id=i, before=a.get((d, i)), after=b.get((d, i)))
+        {"device": d, "id": i, "before": a.get((d, i)), "after": b.get((d, i))}
         for d, i in (b | a)
         if a.get((d, i)) != b.get((d, i))
     ]
@@ -128,7 +130,7 @@ def audit_report(rules, version):
     return dict(
         compliance.report(rules),
         version=version,
-        generated_at=datetime.now(timezone.utc).isoformat(),
+        generated_at=datetime.now(UTC).isoformat(),
     )
 
 
@@ -154,18 +156,18 @@ def api(db, route, data, user="demo", role="demo"):
             "SELECT id,base,status,note,created,decided,author,decider FROM versions ORDER BY id DESC"
         )
         report = audit_report(rules, current)
-        return dict(
-            topology=topology,
-            graph=routing.graph(topology, rules),
-            report=report,
-            user=user,
-            role=role,
-            rules=rules,
-            demo=bool(demo),
-            current=current,
-            findings=report["findings"],
-            history=[dict(row) for row in history],
-        )
+        return {
+            "topology": topology,
+            "graph": routing.graph(topology, rules),
+            "report": report,
+            "user": user,
+            "role": role,
+            "rules": rules,
+            "demo": bool(demo),
+            "current": current,
+            "findings": report["findings"],
+            "history": [dict(row) for row in history],
+        }
     if route == "simulate":
         if data["base"] != current:
             raise ValueError("Version modifiée. Actualisez la page.")
@@ -179,7 +181,7 @@ def api(db, route, data, user="demo", role="demo"):
             rules, _ = fetch(db, candidate[0])
         if data["device"] not in {r["device"] for r in rules}:
             if data.get("candidate"):
-                return dict(action="absent", id=None)
+                return {"action": "absent", "id": None}
             raise ValueError("Équipement inconnu.")
         return engine.simulate(
             rules, **{k: data[k] for k in ("device", "src", "dst", "proto", "port")}
@@ -191,14 +193,14 @@ def api(db, route, data, user="demo", role="demo"):
         target, _ = fetch(db, data["id"])
         old = fetch(db, row["base"])[0] if row["base"] else []
         audit = audit_report(target, data["id"])
-        return dict(
-            topology=topology_for(db, data["id"], target),
-            previous_topology=topology_for(db, row["base"], old),
-            report=audit,
-            diff=diff(old, target),
-            findings=audit["findings"],
-            rules=target,
-        )
+        return {
+            "topology": topology_for(db, data["id"], target),
+            "previous_topology": topology_for(db, row["base"], old),
+            "report": audit,
+            "diff": diff(old, target),
+            "findings": audit["findings"],
+            "rules": target,
+        }
     if data["base"] != current:
         raise ValueError("Version modifiée. Actualisez la page.")
     if route == "propose":
@@ -263,7 +265,7 @@ def api(db, route, data, user="demo", role="demo"):
             (current, note, encode(target), demo, user, encode(updated)),
         )
         identity.event(db, user, "propose", cursor.lastrowid)
-        return dict(id=cursor.lastrowid)
+        return {"id": cursor.lastrowid}
     if route == "decide":
         status = data["status"]
         if status not in ("accepted", "rejected"):
@@ -389,7 +391,7 @@ def create_app(filename, origin, demo=False):
                 )
                 who = ("demo", "demo") if demo else identity.session(db, token)
                 if route == "session":
-                    return dict(user=who[0], role=who[1]) if who else {"user": None}
+                    return {"user": who[0], "role": who[1]} if who else {"user": None}
                 if not who:
                     return {"error": "Session requise."}, 401
                 if route == "logout":
@@ -420,7 +422,7 @@ def create_app(filename, origin, demo=False):
                 else "Champs invalides."
             }, 400
         except sqlite3.OperationalError:
-            logging.exception("Stockage indisponible")
+            logger.exception("Stockage indisponible")
             return {"error": "Stockage indisponible."}, 503
 
     return app
@@ -465,7 +467,7 @@ if __name__ == "__main__":
         if args.bind != "127.0.0.1" and not origin.startswith("https://"):
             parser.error("CLAIRFLUX_ORIGIN HTTPS obligatoire.")
         application = create_app(filename, origin, args.demo)
-        logging.info("Origine %s, démonstration=%s", origin, args.demo)
+        logger.info("Origine %s, démonstration=%s", origin, args.demo)
         if args.open:
             webbrowser.open(origin)
         serve(

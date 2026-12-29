@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Tests HTTP sur bases temporaires et identité synthétique."""
 
-from contextlib import closing
 import json
-from pathlib import Path
 import secrets
 import tempfile
 import unittest
+from contextlib import closing
+from pathlib import Path
 from unittest.mock import patch
 
-from app import ROOT, connect, create_app
 import identity
+from app import ROOT, connect, create_app
 
 ORIGIN = "https://policies.example.org"
 
@@ -36,7 +36,7 @@ class Service(unittest.TestCase):
         with closing(connect(self.file)) as db, db:
             identity.provision(db, name, role, password=self.password)
         self.call("login", username=name, password=self.password)
-        self.assertEqual(self.call("session"), dict(user=name, role=role))
+        self.assertEqual(self.call("session"), {"user": name, "role": role})
 
     def test_auth_and_origin(self):
         self.call("state", 401)

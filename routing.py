@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Cartographie et simulation IPv4 hors ligne à partir d'une topologie déclarée."""
 
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from ipaddress import IPv4Address
-import re
 
 import engine
-
 
 MAX_DEVICES = 2000
 MAX_ROUTES = 2000
@@ -103,7 +102,7 @@ def _normalize(topology, policy):
             )
         key = (device, prefix, next_hop)
         if key not in seen_routes:
-            routes.append(dict(device=device, prefix=prefix, next_hop=next_hop))
+            routes.append({"device": device, "prefix": prefix, "next_hop": next_hop})
             seen_routes.add(key)
 
     nat = []
@@ -121,7 +120,7 @@ def _normalize(topology, policy):
             )
         nat.append(entry)
         seen_nat.add(key)
-    return dict(devices=sorted(devices), routes=routes, nat=nat)
+    return {"devices": sorted(devices), "routes": routes, "nat": nat}
 
 
 def normalize(topology, rules):
@@ -137,9 +136,12 @@ class _Flow:
     port: int
 
     def as_json(self):
-        return dict(
-            src=str(self.src), dst=str(self.dst), proto=self.proto, port=self.port
-        )
+        return {
+            "src": str(self.src),
+            "dst": str(self.dst),
+            "proto": self.proto,
+            "port": self.port,
+        }
 
     def matches(self, criteria):
         return criteria.matches(self.src, self.dst, self.proto, self.port)
@@ -208,11 +210,11 @@ def _warnings(topology):
     for (device, prefix), hops in next_hops.items():
         if len(hops) > 1:
             result.append(
-                dict(
-                    code="ambiguous_route",
-                    device=device,
-                    message=f"{prefix} possède plusieurs prochains sauts sur {device}.",
-                )
+                {
+                    "code": "ambiguous_route",
+                    "device": device,
+                    "message": f"{prefix} possède plusieurs prochains sauts sur {device}.",
+                }
             )
     for (device, kind), entries in _nat_index(topology["nat"]).items():
         conflict_count = 0
@@ -225,12 +227,12 @@ def _warnings(topology):
                         example = (earlier.row["id"], entry.row["id"])
         if conflict_count:
             result.append(
-                dict(
-                    code="ambiguous_nat",
-                    device=device,
-                    message=f"{conflict_count} paire(s) {kind.upper()} en conflit sur {device}, "
+                {
+                    "code": "ambiguous_nat",
+                    "device": device,
+                    "message": f"{conflict_count} paire(s) {kind.upper()} en conflit sur {device}, "
                     f"dont {example[0]} et {example[1]}.",
-                )
+                }
             )
     return result
 
@@ -242,12 +244,12 @@ def graph(topology, rules):
     active = [row for row in policy if row["enabled"]]
     counts = Counter(row["device"] for row in active)
     nodes = {
-        f"device:{device}": dict(
-            id=f"device:{device}",
-            label=device,
-            type="device",
-            rule_count=counts[device],
-        )
+        f"device:{device}": {
+            "id": f"device:{device}",
+            "label": device,
+            "type": "device",
+            "rule_count": counts[device],
+        }
         for device in topology["devices"]
     }
     edges = []
@@ -255,7 +257,9 @@ def graph(topology, rules):
     def network(value):
         prefix = str(engine._network(value, "network"))
         key = f"network:{prefix}"
-        nodes.setdefault(key, dict(id=key, label=prefix, type="network", rule_count=0))
+        nodes.setdefault(
+            key, {"id": key, "label": prefix, "type": "network", "rule_count": 0}
+        )
         return key
 
     for row in topology["routes"]:
@@ -263,17 +267,22 @@ def graph(topology, rules):
         next_hop = row["next_hop"]
         target = network(row["prefix"]) if next_hop is None else f"device:{next_hop}"
         edges.append(
-            dict(source=source, target=target, type="route", label=row["prefix"])
+            {
+                "source": source,
+                "target": target,
+                "type": "route",
+                "label": row["prefix"],
+            }
         )
 
     for row in active:
         device = f"device:{row['device']}"
-        annotation = dict(
-            type="policy",
-            label=f"{row['id']} · {row['proto']} {row['port']}",
-            action=row["action"],
-            rule_id=row["id"],
-        )
+        annotation = {
+            "type": "policy",
+            "label": f"{row['id']} · {row['proto']} {row['port']}",
+            "action": row["action"],
+            "rule_id": row["id"],
+        }
         edges.append(dict(source=network(row["src"]), target=device, **annotation))
         edges.append(dict(source=device, target=network(row["dst"]), **annotation))
 
@@ -282,10 +291,18 @@ def graph(topology, rules):
         address = network(row["translated_ip"])
         kind = row["type"]
         criterion = network(row["dst"] if kind == "dnat" else row["src"])
-        edges.append(dict(source=criterion, target=device, type=kind, label=row["id"]))
-        edges.append(dict(source=device, target=address, type=kind, label=row["id"]))
+        edges.append(
+            {"source": criterion, "target": device, "type": kind, "label": row["id"]}
+        )
+        edges.append(
+            {"source": device, "target": address, "type": kind, "label": row["id"]}
+        )
 
-    return dict(nodes=list(nodes.values()), edges=edges, warnings=_warnings(topology))
+    return {
+        "nodes": list(nodes.values()),
+        "edges": edges,
+        "warnings": _warnings(topology),
+    }
 
 
 def _translate(entries, flow, hop, kind):
@@ -296,7 +313,7 @@ def _translate(entries, flow, hop, kind):
             candidates[entry.apply(flow)].append(entry.row["id"])
     if len(candidates) > 1:
         hop["candidates"] = [
-            dict(type=kind, ids=ids, output=output.as_json())
+            {"type": kind, "ids": ids, "output": output.as_json()}
             for output, ids in candidates.items()
         ]
         return None
@@ -304,9 +321,13 @@ def _translate(entries, flow, hop, kind):
         return flow
     ((output, ids),) = candidates.items()
     hop["nat"].append(
-        dict(
-            id=ids[0], ids=ids, type=kind, before=flow.as_json(), after=output.as_json()
-        )
+        {
+            "id": ids[0],
+            "ids": ids,
+            "type": kind,
+            "before": flow.as_json(),
+            "after": output.as_json(),
+        }
     )
     hop["output"] = output.as_json()
     return output
@@ -347,21 +368,26 @@ def trace(topology, rules, device, src, dst, proto, port):
     hops = []
 
     def result(status, message):
-        return dict(status=status, message=message, hops=hops, flow=flow.as_json())
+        return {
+            "status": status,
+            "message": message,
+            "hops": hops,
+            "flow": flow.as_json(),
+        }
 
     for _ in range(MAX_HOPS):
         state = (device, flow)
         if state in seen:
             return result("loop", f"Le même flux revient sur {device}.")
         seen.add(state)
-        hop = dict(
-            device=device,
-            input=flow.as_json(),
-            output=flow.as_json(),
-            policy=None,
-            route=None,
-            nat=[],
-        )
+        hop = {
+            "device": device,
+            "input": flow.as_json(),
+            "output": flow.as_json(),
+            "policy": None,
+            "route": None,
+            "nat": [],
+        }
         hops.append(hop)
 
         translated = _translate(nat_index[device, "dnat"], flow, hop, "dnat")
@@ -376,11 +402,11 @@ def trace(topology, rules, device, src, dst, proto, port):
             None,
         )
         if decision is None:
-            hop["policy"] = dict(action="deny", id=None)
+            hop["policy"] = {"action": "deny", "id": None}
             return result(
                 "denied", f"Le filtrage par défaut refuse le flux sur {device}."
             )
-        hop["policy"] = dict(action=decision["action"], id=decision["id"])
+        hop["policy"] = {"action": decision["action"], "id": decision["id"]}
         if decision["action"] == "deny":
             return result(
                 "denied", f"La règle {decision['id']} refuse le flux sur {device}."

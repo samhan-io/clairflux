@@ -4,9 +4,20 @@
 import csv
 import io
 import re
-from ipaddress import IPv4Network, IPv4Address
+from ipaddress import IPv4Address, IPv4Network
 
-FIELDS = "device id src dst proto port action enabled log owner".split()
+FIELDS = [
+    "device",
+    "id",
+    "src",
+    "dst",
+    "proto",
+    "port",
+    "action",
+    "enabled",
+    "log",
+    "owner",
+]
 
 
 def require(condition, message="syntaxe non prise en charge"):
@@ -86,7 +97,7 @@ def asa_address(tokens):
         return network(addr)
     try:
         mask = int(IPv4Address(tokens.pop(0)))
-        prefix = bin(mask).count("1")
+        prefix = (mask).bit_count()
         require(mask == (2**prefix - 1) << (32 - prefix))
     except ValueError:
         raise ValueError("masque réseau ASA invalide") from None

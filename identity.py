@@ -8,10 +8,13 @@ import re
 import secrets
 import ssl
 import time
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from ldap3 import Server, Connection, Tls, NONE
+from ldap3 import NONE, Connection, Server, Tls
+from ldap3.core.exceptions import LDAPException
 
+logger = logging.getLogger(__name__)
 ROLES = ("viewer", "editor", "reviewer", "admin")
 PASSWORDS = PasswordHasher()
 DUMMY = PASSWORDS.hash(secrets.token_hex(32))
@@ -36,7 +39,7 @@ def event(db, actor, action, subject=""):
         "INSERT INTO events(actor,action,subject) VALUES(?,?,?)",
         (actor, action, str(subject)),
     )
-    logging.info("actor=%s action=%s subject=%s", actor, action, subject)
+    logger.info("actor=%s action=%s subject=%s", actor, action, subject)
 
 
 def username(value):
@@ -97,8 +100,8 @@ def ldap_bind(name, password):
             return conn.bind() is True
         finally:
             conn.unbind()
-    except Exception as exc:
-        logging.warning("LDAPS indisponible (%s)", type(exc).__name__)
+    except (LDAPException, OSError, ValueError, UnicodeError) as exc:
+        logger.warning("LDAPS indisponible (%s)", type(exc).__name__)
         return False
 
 

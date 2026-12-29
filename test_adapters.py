@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Contrôles des exemples et des refus atomiques."""
 
-from pathlib import Path
 import unittest
-from adapters import parse, FIELDS
+from pathlib import Path
+
+from adapters import FIELDS, parse
 
 
 def sample(name):

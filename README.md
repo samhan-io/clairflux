@@ -70,7 +70,7 @@ Aucun compte initial. Le serveur démarre avec un inventaire vide. Chaque approb
 ```sh
 python -m unittest discover -v
 python build_demo.py
-python -m pip install ruff playwright
+python -m pip install ruff==0.17.8 playwright==1.66.1
 ruff check .
 python -m playwright install chromium
 python tools/browser.py

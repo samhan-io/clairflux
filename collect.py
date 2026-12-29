@@ -2,14 +2,14 @@
 """Collecte ponctuelle locale ou HTTPS, sans aucune décision de politique."""
 
 import argparse
-from contextlib import closing
-from http.client import HTTPSConnection, HTTPException
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import ssl
+from contextlib import closing
+from http.client import HTTPException, HTTPSConnection
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import app
@@ -101,9 +101,13 @@ def submit(database, account, kind, device, text):
         result = app.api(
             db,
             "propose",
-            dict(
-                base=base, kind=kind, text=text, device=device, note=f"Collecte {kind}"
-            ),
+            {
+                "base": base,
+                "kind": kind,
+                "text": text,
+                "device": device,
+                "note": f"Collecte {kind}",
+            },
             actor,
             "editor",
         )
@@ -127,7 +131,7 @@ def main():
             args.bearer,
         )
         print(json.dumps(submit(args.db, args.account, args.kind, args.device, text)))
-    except (ValueError, OSError, HTTPException, sqlite3.Error):
+    except ValueError, OSError, HTTPException, sqlite3.Error:
         parser.exit(
             1,
             "Collecte refusée. Vérifier la source, le format, la base et le compte technique.\n",

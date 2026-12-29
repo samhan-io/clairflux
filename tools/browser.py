@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Parcours Chromium. Lancer depuis la racine après avoir généré la démo."""
 
-import sys
 import secrets
+import sys
 from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
