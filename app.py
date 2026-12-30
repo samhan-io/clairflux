@@ -22,6 +22,7 @@ import compliance
 import engine
 import identity
 import inventory
+import return_path
 import routing
 import vendors
 
@@ -195,14 +196,34 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         if not isinstance(multipath, bool):
             raise ValueError("Le mode multipath doit être booléen.")
         tracer = routing.trace_paths_compiled if multipath else routing.trace_compiled
-        return tracer(
-            compiled
-            if cache or data.get("candidate")
-            else routing.compile_policy(topology, rules),
+        roundtrip = data.get("roundtrip", False)
+        if not isinstance(roundtrip, bool):
+            raise ValueError("Le mode roundtrip doit être booléen.")
+        if not (cache or data.get("candidate")):
+            compiled = routing.compile_policy(topology, rules)
+        start = data.get("return_device")
+        if start in ("", None):
+            start = None
+        elif (
+            not roundtrip
+            or not isinstance(start, str)
+            or start not in compiled[0]["devices"]
+        ):
+            raise ValueError("Départ de retour invalide pour la version sélectionnée.")
+        result = tracer(
+            compiled,
             src_port=data.get("src_port"),
             device=data.get("device"),
             **{k: data[k] for k in ("src", "dst", "proto", "port")},
         )
+        # Chaque branche utilise son propre flux traduit et la même version
+        # compilée que l’aller. Aucun état de session n'est partagé.
+        if roundtrip:
+            for path in result["paths"] if multipath else [result]:
+                path["return_analysis"] = return_path.analyze(
+                    compiled, path, start=start
+                )
+        return result
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":
         history = db.execute(

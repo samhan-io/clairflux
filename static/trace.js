@@ -128,9 +128,11 @@ function packetSteps(h, verbose = false) {
             : id,
         );
         add(
-          t.type.toUpperCase() +
-            " · " +
-            (step === "dnat" ? "entrée" : "sortie"),
+          t.inverse_of
+            ? "Inverse du " + t.inverse_of.toUpperCase()
+            : t.type.toUpperCase() +
+                " · " +
+                (step === "dnat" ? "entrée" : "sortie"),
           refs.join(", "),
           addr(t.before),
           "→ " + addr(t.after),
@@ -150,7 +152,7 @@ function packetSteps(h, verbose = false) {
 
 // Un emplacement par visite, y compris si le même équipement réapparaît.
 
-function drawTrace(result, walk = false) {
+function drawTrace(result, walk = false, divergence = null, isReturn = false) {
   const { hops, status, flow } = result;
 
   const n = hops.length,
@@ -235,7 +237,14 @@ function drawTrace(result, walk = false) {
 
     const kind = h ? h.profile.kind : source ? "source" : "target";
 
-    const color = stop ? alert : pending ? "#b0c5d9" : teal;
+    const divergent = isReturn && h && i === divergence;
+    const color = stop
+      ? alert
+      : divergent
+        ? "#ffca67"
+        : pending
+          ? "#b0c5d9"
+          : teal;
 
     const title = h ? h.device : source ? start.src : flow.dst;
 
@@ -245,17 +254,21 @@ function drawTrace(result, walk = false) {
         ? "Source"
         : "Destination";
 
-    const badge = stop
-      ? reason
-      : pending
-        ? "Non confirmée"
-        : h
-          ? h.policy
-            ? "Autorisé"
-            : "Transit"
-          : source
-            ? "Départ"
-            : "Réseau atteint";
+    const badge = divergent
+      ? "Divergence"
+      : stop
+        ? reason
+        : pending
+          ? "Non confirmée"
+          : h
+            ? isReturn
+              ? "Routage retour"
+              : h.policy
+                ? "Autorisé"
+                : "Transit"
+            : source
+              ? "Départ"
+              : "Réseau atteint";
 
     const half = h ? 105 : 80;
 
@@ -322,7 +335,14 @@ function drawTrace(result, walk = false) {
     let row = 46;
 
     for (const part of title.match(h ? /.{1,18}/gu : /.{1,17}/gu) || []) {
-      content += text(0, row, part, !h && part.length > 14 ? 12 : 14, navy, 700);
+      content += text(
+        0,
+        row,
+        part,
+        !h && part.length > 14 ? 12 : 14,
+        navy,
+        700,
+      );
 
       row += 18;
     }
@@ -390,7 +410,7 @@ function drawTrace(result, walk = false) {
       }
 
       for (const item of contextProfile(h.profile)) line(item, true);
-      if (walk) line(walkProfile(h));
+      if (walk && !isReturn) line(walkProfile(h));
       for (const row of packetSteps(h, walk)) {
         section(row.title);
         for (const detail of row.lines) line(detail);

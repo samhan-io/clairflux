@@ -16,7 +16,11 @@
     "F5-RD20",
     "CORE-ECMP",
     "FW-Est",
-    "FW-Ouest"
+    "FW-Ouest",
+    "RTR-LAN",
+    "FW-Centre",
+    "RTR-DMZ",
+    "RTR-Sud"
   ],
   "routes": [
     {
@@ -193,6 +197,56 @@
       "device": "FW-Ouest",
       "prefix": "2001:db8:32::/64",
       "next_hop": null
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.51.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.52.0/24",
+      "next_hop": "FW-Centre"
+    },
+    {
+      "device": "FW-Centre",
+      "prefix": "198.18.52.0/24",
+      "next_hop": "RTR-DMZ"
+    },
+    {
+      "device": "FW-Centre",
+      "prefix": "198.18.51.0/24",
+      "next_hop": "RTR-LAN"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.52.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.51.0/24",
+      "next_hop": "FW-Centre"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.51.0/25",
+      "next_hop": "RTR-Sud"
+    },
+    {
+      "device": "RTR-Sud",
+      "prefix": "198.18.51.0/24",
+      "next_hop": "RTR-LAN"
+    },
+    {
+      "device": "FW-NTE-01",
+      "prefix": "10.30.1.10/32",
+      "next_hop": "FW-PAR-01"
+    },
+    {
+      "device": "FW-Est",
+      "prefix": "2001:db8:31::/64",
+      "next_hop": "CORE-ECMP"
     }
   ],
   "nat": [
@@ -351,6 +405,22 @@
     "FW-Ouest": {
       "kind": "firewall",
       "filter": "rules"
+    },
+    "RTR-LAN": {
+      "kind": "router",
+      "filter": "none"
+    },
+    "FW-Centre": {
+      "kind": "firewall",
+      "filter": "rules"
+    },
+    "RTR-DMZ": {
+      "kind": "router",
+      "filter": "none"
+    },
+    "RTR-Sud": {
+      "kind": "router",
+      "filter": "none"
     }
   },
   "virtuals": [

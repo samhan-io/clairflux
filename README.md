@@ -8,7 +8,7 @@ Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4
 
 [![Tests](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml/badge.svg)](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml) [![Licence GPLv3](https://img.shields.io/badge/licence-GPLv3-007b70)](LICENSE)
 
-> **Bêta 0.3.2.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+> **Bêta 0.3.3.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
 *English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 
@@ -16,7 +16,7 @@ Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4
 
 [**Explorer la carte interactive**](https://samhan-io.github.io/clairflux/demo/#carte) · [Lire les chemins et les blocages](ROUTING.md) · [Tous les chemins](docs/multipath.md)
 
-Exemples interactifs · [Palo Alto inter-VSYS](https://samhan-io.github.io/clairflux/demo/#carte/vsys-refus) · [BIG-IP et domaine parent](https://samhan-io.github.io/clairflux/demo/#carte/parent) · [Isolation stricte](https://samhan-io.github.io/clairflux/demo/#carte/isolation) · [Deux branches ECMP en IPv6](https://samhan-io.github.io/clairflux/demo/#carte/ecmp)
+Exemples interactifs · [Retour asymétrique](https://samhan-io.github.io/clairflux/demo/#carte/asymetrie) · [Retour symétrique](https://samhan-io.github.io/clairflux/demo/#carte/symetrie) · [Interpréter le retour](docs/retour.md) · [Palo Alto inter-VSYS](https://samhan-io.github.io/clairflux/demo/#carte/vsys-refus) · [BIG-IP et domaine parent](https://samhan-io.github.io/clairflux/demo/#carte/parent) · [Isolation stricte](https://samhan-io.github.io/clairflux/demo/#carte/isolation) · [Deux branches ECMP en IPv6](https://samhan-io.github.io/clairflux/demo/#carte/ecmp)
 
 [![Chemin simulé entre Paris et Nantes avec SNAT et DNAT](site/chemin.png)](https://samhan-io.github.io/clairflux/demo/#carte)
 

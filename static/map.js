@@ -15,7 +15,12 @@ function mountMap(form, nodes, edges, renderPath) {
     drag,
     skipClick = false;
   const set = (sel, text) => ($(sel).textContent = text);
-  const active = () => (mode === "network" ? null : model[mode]);
+  const active = () =>
+    mode === "network"
+      ? null
+      : model.direction === "return"
+        ? model[mode].return_analysis?.path
+        : model[mode];
   const types = () =>
     new Set(
       [...document.querySelectorAll("[data-map-type]:checked")].map(
@@ -44,15 +49,19 @@ function mountMap(form, nodes, edges, renderPath) {
       k,
     };
     const r = active();
+    const firstDifference =
+      model?.direction === "return" && r
+        ? model[mode].return_analysis?.divergence
+        : null;
     if (
       !whole &&
       r &&
-      r.status !== "delivered" &&
+      (r.status !== "delivered" || firstDifference != null) &&
       r.hops.length &&
       k * draw.width > w
     ) {
       const stop = viewport.querySelector(
-        '[data-path-index="' + (r.hops.length - 1) + '"]',
+        '[data-path-index="' + (firstDifference ?? r.hops.length - 1) + '"]',
       );
       const center = stop?.transform.baseVal.consolidate()?.matrix.e;
       if (Number.isFinite(center)) pose.x = w / 2 - k * center;
@@ -82,6 +91,39 @@ function mountMap(form, nodes, edges, renderPath) {
   }
   function showMap(view) {
     mode = view;
+    const key = view === "network" ? model?.lastView : view;
+    const analysis = model?.[key]?.return_analysis;
+    if (model?.direction === "return" && !analysis?.path)
+      model.direction = "forward";
+    const returnOptions = $("#return-options");
+    returnOptions.hidden = !analysis;
+    if (analysis) {
+      const verdict =
+        {
+          symmetric: "Symétrique",
+          asymmetric: "Asymétrique",
+          unknown: "Indéterminé",
+        }[analysis.verdict] || "Indéterminé";
+      const sequence = (devices) =>
+        devices
+          .map((device, i) =>
+            i === analysis.divergence
+              ? `<mark>${esc(device)}</mark>`
+              : esc(device),
+          )
+          .join(" → ") || "—";
+      returnOptions.dataset.verdict = analysis.verdict;
+      returnOptions.innerHTML = `<div class="return-heading"><strong>Retour · ${esc(verdict)}</strong>
+        <div class="switcher"><button type="button" data-direction="forward" aria-pressed="${model.direction !== "return"}">Aller</button><button type="button" data-direction="return" aria-pressed="${model.direction === "return"}" ${analysis.path ? "" : "disabled"}>Retour</button></div></div>
+        <div class="return-compare"><span>Aller inversé</span><b>${sequence(analysis.expected)}</b>
+        <span>Retour calculé</span><b>${sequence(analysis.observed)}</b></div>
+        <div class="return-note">${esc(analysis.message)}<br>Routage seul · sessions et politiques retour non vérifiées.</div>`;
+      for (const button of returnOptions.querySelectorAll("[data-direction]"))
+        button.onclick = () => {
+          model.direction = button.dataset.direction;
+          showMap(key);
+        };
+    }
     const r = active(),
       network = !r;
     const options = $("#path-options");
@@ -124,17 +166,26 @@ function mountMap(form, nodes, edges, renderPath) {
           const key = mode === "network" ? model.lastView : mode;
           model.selected[key] = Number(button.dataset.branch);
           model[key] = model.sets[key].paths[model.selected[key]];
+          model.direction = "forward";
           showMap(key);
         };
     }
     draw = network
       ? drawOverview(nodes, edges, types())
-      : drawTrace(r, $("#walk").checked);
+      : drawTrace(
+          r,
+          $("#walk").checked,
+          model.direction === "return" ? analysis?.divergence : null,
+          model.direction === "return",
+        );
     viewport.innerHTML = draw.html;
     // Seules les routes effectivement empruntées sont surlignées dans l’inventaire.
     if (network && model) {
       // Indexer les branches une fois, même si plusieurs préfixes visent le même pair.
-      const paths = resultSet?.paths || [model[model.lastView]];
+      const paths =
+        model.direction === "return"
+          ? [analysis.path]
+          : resultSet?.paths || [model[model.lastView]];
       const crossed = new Set(),
         stops = new Map(),
         used = new Map();
@@ -168,6 +219,12 @@ function mountMap(form, nodes, edges, renderPath) {
       for (const el of viewport.querySelectorAll(".device-node")) {
         const name = nodes[el.dataset.node].label;
         if (crossed.has(name)) el.classList.add("crossed");
+        if (
+          model.direction === "return" &&
+          analysis.divergence !== null &&
+          analysis.observed[analysis.divergence] === name
+        )
+          el.classList.add("divergent");
         if (stops.has(name)) el.classList.add(stops.get(name));
       }
       for (const edge of viewport.querySelectorAll(".edge-route")) {
@@ -212,7 +269,11 @@ function mountMap(form, nodes, edges, renderPath) {
     );
     info.textContent = network
       ? model
-        ? (resultSet ? "Chemins surlignés" : "Trajet surligné") +
+        ? (model.direction === "return"
+            ? "Retour surligné"
+            : resultSet
+              ? "Chemins surlignés"
+              : "Trajet surligné") +
           " · sélectionnez un nœud pour isoler ses liens."
         : "Sélectionnez un nœud pour isoler ses liens."
       : r.message;
@@ -230,7 +291,7 @@ function mountMap(form, nodes, edges, renderPath) {
     for (const b of tabs.querySelectorAll("button"))
       b.setAttribute("aria-pressed", b.dataset.view === view);
     $("#map-detail").hidden = network;
-    details.innerHTML = r ? renderPath(r) : "";
+    details.innerHTML = r ? renderPath(r, model.direction === "return") : "";
     fit();
   }
   function inspect(el) {
@@ -260,8 +321,12 @@ function mountMap(form, nodes, edges, renderPath) {
     if (!h) {
       info.textContent =
         i < 0
-          ? "Source · " + model.query.src
-          : "Cible demandée · " + model.query.dst + " · " + r.message;
+          ? "Source · " + (r.hops[0]?.input.src || model.query.src)
+          : (model.direction === "return"
+              ? "Destination retour · " + r.flow.dst
+              : "Cible demandée · " + model.query.dst) +
+            " · " +
+            r.message;
       return;
     }
     panel.innerHTML =
@@ -372,6 +437,8 @@ function mountMap(form, nodes, edges, renderPath) {
         version: state.current,
         view: mode,
         result: active(),
+        direction: model.direction,
+        ...(model[mode].return_analysis ? { forward: model[mode] } : {}),
         ...(model.sets ? { branches: model.sets } : {}),
       },
       "chemin-" + state.current,
@@ -393,6 +460,10 @@ function mountMap(form, nodes, edges, renderPath) {
     if (form.querySelector('[name="multipath"]')?.checked)
       query.multipath = true;
     else delete query.multipath;
+    if (form.querySelector('[name="roundtrip"]')?.checked)
+      query.roundtrip = true;
+    else delete query.roundtrip;
+    if (!query.roundtrip || !query.return_device) delete query.return_device;
     const base = state.current;
     const current = await api("trace", { ...query, candidate: null, base });
     const future = query.candidate
@@ -415,11 +486,21 @@ function mountMap(form, nodes, edges, renderPath) {
       query,
       sets,
       selected: { current: 0, future: 0 },
+      direction:
+        query.roundtrip && location.hash === "#carte/asymetrie" && !e.submitter
+          ? "return"
+          : "forward",
     };
 
     showMap("current");
     if (e.isTrusted && matchMedia("(max-width: 760px)").matches && e.submitter)
-      $(sets ? "#path-options" : "#map-stage").scrollIntoView({
+      $(
+        sets
+          ? "#path-options"
+          : query.roundtrip
+            ? "#return-options"
+            : "#map-stage",
+      ).scrollIntoView({
         block: "start",
       });
   };

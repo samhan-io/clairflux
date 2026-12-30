@@ -51,6 +51,61 @@ class Versions(unittest.TestCase):
         future = self.call("trace", multipath=True, candidate=candidate, **flow)
         self.assertEqual([p["status"] for p in future["paths"]], ["delivered"] * 2)
 
+    def test_return_analysis(self):
+        flow = {
+            "base": 1,
+            "device": "",
+            "src": "198.18.51.5",
+            "dst": "198.18.52.10",
+            "proto": "tcp",
+            "src_port": 51000,
+            "port": 443,
+        }
+        self.assertNotIn("return_analysis", self.call("trace", **flow))
+        answer = self.call("trace", **flow, roundtrip=True)["return_analysis"]
+        self.assertEqual(answer["expected"], ["RTR-DMZ", "FW-Centre", "RTR-LAN"])
+        self.assertEqual(answer["observed"], ["RTR-DMZ", "RTR-Sud", "RTR-LAN"])
+        self.assertEqual(answer["divergence"], 1)
+        self.assertEqual(answer["verdict"], "asymmetric")
+        for options in (
+            {"roundtrip": "false"},
+            {"return_device": "FW-Centre"},
+            {"roundtrip": True, "return_device": "unknown-device"},
+        ):
+            with self.assertRaises(ValueError):
+                self.call("trace", **flow, **options)
+        other = self.call("trace", **flow, roundtrip=True, return_device="FW-Centre")[
+            "return_analysis"
+        ]
+        self.assertEqual(other["divergence"], 0)
+        topology = self.call("state")["topology"]
+        topology["routes"] = [
+            r for r in topology["routes"] if r["prefix"] != "198.18.51.0/25"
+        ]
+        candidate = self.propose(kind="topology", text=encode(topology))
+        future = self.call("trace", **flow, roundtrip=True, candidate=candidate)
+        self.assertEqual(future["return_analysis"]["verdict"], "symmetric")
+        self.assertEqual(
+            self.call("trace", **flow, roundtrip=True)["return_analysis"], answer
+        )
+
+    def test_roundtrip_per_branch(self):
+        result = self.call(
+            "trace",
+            base=1,
+            device="",
+            src="2001:db8:31::5",
+            dst="2001:db8:32::10",
+            proto="tcp",
+            port=443,
+            roundtrip=True,
+            multipath=True,
+        )
+        self.assertEqual(
+            {p["status"]: p["return_analysis"]["verdict"] for p in result["paths"]},
+            {"delivered": "symmetric", "denied": "unknown"},
+        )
+
     def test_decision_is_atomic(self):
         first, second = self.sample(), self.sample()
         self.assertEqual(self.call("state")["current"], 1)

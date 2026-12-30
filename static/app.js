@@ -64,10 +64,16 @@ async function api(route, body = {}) {
   if (window.preview) {
     const sample = window.preview;
     if (route === "session" || route === "state") return sample[route];
-    if (route === "trace")
-      return (body.multipath ? sample.alternatives : sample.samples)[
-        body.scenario
-      ];
+    if (route === "trace") {
+      const result = structuredClone(
+        (body.multipath ? sample.alternatives : sample.samples)[body.scenario],
+      );
+      if (!body.roundtrip) {
+        for (const path of result.paths || [result])
+          delete path.return_analysis;
+      }
+      return result;
+    }
     if (route === "review") return sample.reviews[body.id];
     const record = sample.samples[body.device + "/" + body.port];
     if (
@@ -522,7 +528,7 @@ function mapping() {
   content.innerHTML = `<section id="map-shell">
 <div id="map-query">
 <form id="trace-form">
-<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label></div>
+<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label><label><input id="roundtrip" name="roundtrip" type="checkbox">Calculer le retour</label><label id="return-start" hidden>Départ retour<select id="return-device" name="return_device"><option value="">Dernier saut aller</option>${opts(devices)}</select></label></div>
 <div class="flow-band">
 <label>IP source<input name="src" required value="10.10.1.5" autocomplete="off"></label>
 <label>Port source<input name="src_port" type="number" min="1" max="65535" placeholder="Optionnel"></label>
@@ -531,7 +537,7 @@ function mapping() {
 <label>Port cible<input name="port" type="number" min="1" max="65535" required value="443"></label>
 <label>Protocole<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
 <button class="primary">Tracer le chemin</button></div></form></div>
-<div id="path-options" hidden></div><div id="map-stage"><div class="map-bar">
+<div id="path-options" hidden></div><div id="return-options" hidden></div><div id="map-stage"><div class="map-bar">
 <div class="switcher"><button id="map-overview">Topologie</button><button id="map-path">Chemin</button></div>
 <div class="map-top"><span id="map-summary"></span><label id="walk-toggle"><input type="checkbox" id="walk"> Étapes internes</label><div id="map-layers"><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat"> NAT et VIP</label><label><input type="checkbox" data-map-type="policy"> Politiques</label></div>
 <div id="path-tabs" class="switcher" hidden><button data-view="current" id="path-active">Active</button><button data-view="future" id="path-future">Demande</button></div></div>
@@ -583,6 +589,11 @@ function mapping() {
 `;
   const formTrace = $("#trace-form"),
     f = formTrace.elements;
+  function showReturnStart() {
+    $("#return-start").hidden = !f.roundtrip.checked || !!window.preview;
+    if (!f.roundtrip.checked) f.return_device.value = "";
+  }
+  f.roundtrip.onchange = showReturnStart;
   if (!window.preview && pending.length)
     formTrace
       .querySelector("#trace-context")
@@ -606,6 +617,8 @@ function mapping() {
       ["BIG-IP · RD 10 → parent 0", "198.18.21.5", "198.18.23.10", ""],
       ["BIG-IP · RD 10 → 20 isolé", "198.18.21.5", "198.18.23.20", ""],
       ["ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""],
+      ["Retour · Asymétrique", "198.18.51.5", "198.18.52.10", "51000"],
+      ["Retour · Symétrique", "198.18.51.150", "198.18.52.10", "51000"],
     ];
     $("#trace-context").insertAdjacentHTML(
       "afterbegin",
@@ -614,6 +627,9 @@ function mapping() {
     f.scenario.onchange = () => {
       const [, source, target, port] = scenarios[f.scenario.selectedIndex];
       if (f.scenario.value.startsWith("ECMP ")) f.multipath.checked = true;
+      if (f.scenario.value.startsWith("Retour ·")) f.roundtrip.checked = true;
+      f.return_device.value = "";
+      showReturnStart();
       f.src.value = source;
       f.dst.value = target;
       f.src_port.value = port;
@@ -628,6 +644,8 @@ function mapping() {
       ["#carte/parent", "BIG-IP · RD 10 → parent 0"],
       ["#carte/isolation", "BIG-IP · RD 10 → 20 isolé"],
       ["#carte/ecmp", "ECMP IPv6 · Est et Ouest"],
+      ["#carte/asymetrie", "Retour · Asymétrique"],
+      ["#carte/symetrie", "Retour · Symétrique"],
     ]).get(location.hash);
     if (sample && scenarios.some(([label]) => label === sample)) {
       f.scenario.value = sample;
@@ -655,7 +673,7 @@ function mapping() {
         " · " +
         x.proto.toUpperCase(),
     );
-  const renderPath = (r) => {
+  const renderPath = (r, isReturn = false) => {
     const steps = r.hops
       .map((hop, i) => {
         const rule = hop.policy,
@@ -672,7 +690,7 @@ function mapping() {
         ${hop.profile.technology ? "<p>" + esc([hop.profile.label || hop.profile.technology, hop.profile.model, hop.profile.version].filter(Boolean).join(" · ")) + "</p>" : ""}
         ${hop.profile.filter === "none" ? "<p>Transit déclaré sans filtrage</p>" : ""}
         <p>Entrée · <code>${flow(hop.input)}</code></p>
-        <p>${esc(walkProfile(hop))} ${esc(contextProfile(hop.profile).join(" · "))}</p>
+        <p>${isReturn ? "Retour · routage seul" : esc(walkProfile(hop))} ${esc(contextProfile(hop.profile).join(" · "))}</p>
         ${packetSteps(hop, true)
           .map(
             (step) =>
@@ -686,7 +704,7 @@ function mapping() {
         </article>`;
       })
       .join("");
-    return `<h2>${esc(r.message)}</h2><p>Statut : ${esc(r.status)}</p>${steps}
+    return `<h2>${esc(r.message)}</h2><p>${isReturn ? "Retour simulé sans vérification de session ni de politique · " : ""}${esc(r.status)}</p>${steps}
     <details><summary>Détails du calcul et chemins possibles</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
   };
   mountMap(formTrace, nodes, edges, renderPath);

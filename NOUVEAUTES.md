@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.3 — Bêta du 30 décembre 2026
+
+- [Calcul du routage retour](docs/retour.md) par branche aller, avec départ configurable et inversion des traductions connues.
+- Comparaison des équipements et des contextes, premier écart signalé sur la carte, choix du sens et export JSON. Deux scénarios supplémentaires illustrent l’effet d’une route plus spécifique.
+- Les retours ambigus, les VIP en mode proxy et les correspondances NAT incomplètes restent indéterminés. Aucune vérification d’état de session.
+
 ## 0.3.2 — Bêta du 30 décembre 2026
 
 - [Contextes réseau](docs/contextes.md) pour FortiGate, PAN-OS et BIG-IP. La carte et l’export identifient les passages autorisés ou bloqués.

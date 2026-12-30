@@ -66,6 +66,8 @@ def snapshot():
                 ("BIG-IP · RD 10 → parent 0", "198.18.21.5", "198.18.23.10", ""),
                 ("BIG-IP · RD 10 → 20 isolé", "198.18.21.5", "198.18.23.20", ""),
                 ("ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""),
+                ("Retour · Asymétrique", "198.18.51.5", "198.18.52.10", "51000"),
+                ("Retour · Symétrique", "198.18.51.150", "198.18.52.10", "51000"),
             ]
         )
         alternatives = {}
@@ -76,6 +78,7 @@ def snapshot():
                 "src": src,
                 "dst": dst,
                 "src_port": sport,
+                "roundtrip": True,
                 "proto": "tcp",
                 "port": "443",
             }

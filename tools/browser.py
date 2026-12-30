@@ -156,6 +156,45 @@ def explore(page):
     page.locator("#path-options").get_by_text(
         "Résultats indéterminés", exact=False
     ).wait_for()
+    page.locator("#multipath").uncheck()
+    page.locator("select[name=scenario]").select_option(index=14)
+    assert page.locator("#roundtrip").is_checked()
+    navigate(page, "Tracer le chemin")
+    page.locator("#return-options[data-verdict=asymmetric]").wait_for()
+    navigate(page, "Retour")
+    assert "Divergence" in scene.text_content() and "RTR-Sud" in scene.text_content()
+    navigate(page, "Topologie")
+    assert scene.locator(".divergent").count() == 1
+    navigate(page, "Chemin")
+    with page.expect_download() as downloaded:
+        navigate(page, "Exporter le chemin")
+    export = json.loads(downloaded.value.path().read_text(encoding="utf-8"))
+    assert export["direction"] == "return"
+    assert export["forward"]["return_analysis"]["path"] == export["result"]
+    navigate(page, "Aller")
+    assert "FW-Centre" in scene.text_content()
+    page.locator("select[name=scenario]").select_option(index=15)
+    navigate(page, "Tracer le chemin")
+    page.locator("#return-options[data-verdict=symmetric]").wait_for()
+    if page.locator("#return-device").is_visible():
+        page.locator("#return-device").select_option("RTR-Sud")
+        navigate(page, "Tracer le chemin")
+        page.locator("#return-options[data-verdict=asymmetric]").wait_for()
+    page.locator("select[name=scenario]").select_option(index=0)
+    navigate(page, "Tracer le chemin")
+    navigate(page, "Retour")
+    assert (
+        "Inverse du DNAT" in scene.text_content()
+        and "Inverse du SNAT" in scene.text_content()
+    )
+    page.locator("select[name=scenario]").select_option(index=13)
+    navigate(page, "Tracer le chemin")
+    page.locator("[data-branch][data-outcome=denied]").click()
+    assert page.locator("[data-direction=return]").is_disabled()
+    assert page.locator("#return-options").get_attribute("data-verdict") == "unknown"
+    page.locator("[data-branch][data-outcome=delivered]").click()
+    navigate(page, "Retour")
+    assert page.locator("#return-options").get_attribute("data-verdict") == "symmetric"
     navigate(page, "Conformité")
     with page.expect_download() as download:
         page.locator("#report-download").click()

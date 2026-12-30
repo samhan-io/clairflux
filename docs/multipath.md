@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 # Tous les chemins
 
-Dans **Cartographie**, saisir la source, la destination, le protocole et le port, puis activer **Tous les chemins**. Chaque résultat décrit un trajet unidirectionnel dans la topologie chargée. Sélectionner une branche pour voir ses équipements, ses traductions, ses règles de sécurité et son éventuel point d’arrêt.
+Dans **Cartographie**, saisir la source, la destination, le protocole et le port, puis activer **Tous les chemins**. Chaque résultat décrit un trajet aller dans la topologie chargée. Activer aussi [Calculer le retour](retour.md) pour comparer les deux sens par branche. Un retour avec plusieurs prochains sauts équivalents reste indéterminé. Sélectionner une branche pour voir ses équipements, ses traductions, ses règles de sécurité et son éventuel point d’arrêt.
 
 La simulation peut développer plusieurs équipements de départ en mode automatique, plusieurs prochains sauts au préfixe le plus spécifique et plusieurs membres de pool dont l’état est disponible ou inconnu. Un membre d’état inconnu donne une branche indéterminée. À chaque saut, la recherche de route s’effectue dans la table du contexte courant avec la destination utilisée à cette étape. Une route moins spécifique ne devient pas une branche supplémentaire parce qu’une politique bloque le chemin le plus spécifique. Les liens entre contextes et les politiques de chaque saut s’appliquent séparément à chaque branche.
 
