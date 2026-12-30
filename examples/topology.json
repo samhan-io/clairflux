@@ -20,7 +20,9 @@
     "RTR-LAN",
     "FW-Centre",
     "RTR-DMZ",
-    "RTR-Sud"
+    "RTR-Sud",
+    "FW-HA-A",
+    "FW-HA-B"
   ],
   "routes": [
     {
@@ -297,6 +299,56 @@
       "device": "RTR-Sud",
       "prefix": "198.18.53.0/24",
       "next_hop": "RTR-LAN"
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.55.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.56.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.56.0/24",
+      "next_hop": "FW-HA-A"
+    },
+    {
+      "device": "FW-HA-A",
+      "prefix": "198.18.56.0/24",
+      "next_hop": "RTR-DMZ"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.55.0/24",
+      "next_hop": "FW-HA-A"
+    },
+    {
+      "device": "FW-HA-A",
+      "prefix": "198.18.55.0/24",
+      "next_hop": "RTR-LAN"
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.56.0/24",
+      "next_hop": "FW-HA-B"
+    },
+    {
+      "device": "FW-HA-B",
+      "prefix": "198.18.56.0/24",
+      "next_hop": "RTR-DMZ"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.55.0/24",
+      "next_hop": "FW-HA-B"
+    },
+    {
+      "device": "FW-HA-B",
+      "prefix": "198.18.55.0/24",
+      "next_hop": "RTR-LAN"
     }
   ],
   "nat": [
@@ -471,6 +523,14 @@
     "RTR-Sud": {
       "kind": "router",
       "filter": "none"
+    },
+    "FW-HA-A": {
+      "kind": "firewall",
+      "filter": "rules"
+    },
+    "FW-HA-B": {
+      "kind": "firewall",
+      "filter": "rules"
     }
   },
   "virtuals": [

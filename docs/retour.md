@@ -5,7 +5,7 @@ Dans **Cartographie**, activer **Calculer le retour** puis tracer le flux. Aprè
 
 Le calcul inverse les adresses et ports du flux arrivé, puis consulte la table de routage de chaque équipement traversé. Quand le retour repasse par l’équipement qui a traduit le flux aller, il inverse la traduction si ses valeurs sont connues. Cela couvre les DNAT et SNAT et les PAT ou CGNAT dont les ports nécessaires sont connus. Un aller terminé sur un réseau connecté indique où commencer la simulation. Il ne prouve pas quelle passerelle utilise réellement l’hôte.
 
-ClairFlux compare la suite des équipements visités au retour avec l’ordre inverse des sauts aller. Un retour par un routeur, un pare-feu ou un contexte différent peut être signalé comme asymétrique. Cette vérification porte sur les équipements et contextes modélisés. Les interfaces empruntées, les états de session et les politiques de retour restent hors du calcul.
+ClairFlux compare la suite des équipements visités au retour avec l’ordre inverse des sauts aller. Un retour par un routeur, un pare-feu ou un contexte différent peut être signalé comme asymétrique. Cette vérification porte sur les équipements et contextes modélisés. Le calcul des routes ne détermine ni les interfaces physiques réellement empruntées ni la politique de retour. Un relevé de session peut compléter le résultat.
 
 ## Reproduire une divergence
 
@@ -67,3 +67,16 @@ Les indicateurs `complete` et `truncated` à la racine restent propres aux aller
 | `observed` | Liste des identifiants d’équipement effectivement parcourus par la simulation de retour. |
 | `divergence` | Index de la première divergence en partant de zéro, ou `null`. |
 | `path` | Trace du retour, éventuellement partielle. Peut valoir `null` lorsqu’aucun retour ne peut être calculé. |
+
+## Corrélation des sessions
+
+Avec un [relevé HA](collecte-ha.md) sur la version active, chaque analyse de retour expose également `stateful`. La comparaison porte sur les adresses, le protocole et les deux ports, en tenant compte des traductions observables dans le modèle. Les observations futures ou vieilles de plus de cinq minutes sont ignorées. Une simulation de changement ne reprend aucune session de la version active.
+
+| État | Interprétation |
+| --- | --- |
+| `observed` | Présence de session signalée sur chaque membre vérifié du trajet complet. La remise finale reste à vérifier. |
+| `blocked` | Refus observé sur le tuple de retour à ce saut. |
+| `risk` | Session signalée absente ou synchronisation indisponible. |
+| `unknown` | Preuves absentes, insuffisantes ou contradictoires. |
+
+Une synchronisation active à elle seule ne garantit aucune réplication. Les observations de synchronisation et de réplication viennent de l’import. Les collecteurs HTTPS actuels relèvent uniquement la présence locale. Un tuple peut être réutilisé pendant la fenêtre de cinq minutes. Confirmer l’heure et la référence dans les journaux avant d’attribuer un incident au flux étudié.

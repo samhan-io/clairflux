@@ -16,3 +16,10 @@ dist/
 *.spec
 backups/
 compose.override.yaml
+
+*.qcow2
+*.ova
+*.vmdk
+*.pcap*
+ha.json
+session-options.json

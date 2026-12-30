@@ -19,11 +19,14 @@ from waitress import serve
 
 import adapters
 import compliance
+import demo_ha
 import engine
 import identity
 import inventory
 import return_path
 import routing
+import session_collect
+import stateful
 import vendors
 
 logger = logging.getLogger(__name__)
@@ -219,6 +222,23 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         # Chaque branche utilise son propre flux traduit et la même version
         # compilée que l’aller. Aucun état de session n'est partagé.
         if roundtrip:
+            # Figé pour toutes les branches. Une simulation de changement
+            # ne doit jamais hériter des sessions de la politique active.
+            evidence = None
+            if not data.get("candidate"):
+                instant = datetime.now(UTC)
+                demo = db.execute(
+                    "SELECT demo FROM versions WHERE id=?", (current,)
+                ).fetchone()[0]
+                if demo:
+                    if current == 1:
+                        evidence = demo_ha.evidence(
+                            compiled[0]["devices"], instant, data
+                        )
+                else:
+                    evidence = session_collect.read(db, current)
+                if evidence is not None:
+                    index = stateful.prepare(evidence, now=instant)
             budget = return_path.Budget() if multipath else None
             for path in result["paths"] if multipath else [result]:
                 # Le champ historique conserve son arrêt au premier choix ambigu.
@@ -229,6 +249,13 @@ def api(db, route, data, user="demo", role="demo", cache=None):
                     path["return_paths"] = return_path.analyze_paths(
                         compiled, path, start=start, budget=budget
                     )
+                if evidence is not None:
+                    for analysis in [
+                        path["return_analysis"],
+                        *path.get("return_paths", {}).get("paths", []),
+                    ]:
+                        analysis["stateful"] = stateful.correlate(index, path, analysis)
+                        analysis["stateful"]["source"] = "demo" if demo else "snapshot"
         return result
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":

@@ -622,6 +622,8 @@ function mapping() {
       ["Retour · Asymétrique", "198.18.51.5", "198.18.52.10", "51000"],
       ["Retour · Symétrique", "198.18.51.150", "198.18.52.10", "51000"],
       ["ECMP · Allers et retours", "198.18.53.5", "198.18.54.10", "51000"],
+      ["HA · Réplication fictive", "198.18.55.5", "198.18.56.10", "51000"],
+      ["HA · Refus fictif", "198.18.55.6", "198.18.56.10", "51000"],
     ];
     $("#trace-context").insertAdjacentHTML(
       "afterbegin",
@@ -629,10 +631,15 @@ function mapping() {
     );
     f.scenario.onchange = () => {
       const [, source, target, port] = scenarios[f.scenario.selectedIndex];
-      if (f.scenario.value.startsWith("ECMP ")) f.multipath.checked = true;
+      if (
+        f.scenario.value.startsWith("ECMP ") ||
+        f.scenario.value.startsWith("HA ·")
+      )
+        f.multipath.checked = true;
       if (
         f.scenario.value.startsWith("Retour ·") ||
-        f.scenario.value === "ECMP · Allers et retours"
+        f.scenario.value === "ECMP · Allers et retours" ||
+        f.scenario.value.startsWith("HA ·")
       )
         f.roundtrip.checked = true;
       f.return_device.value = "";
@@ -654,6 +661,8 @@ function mapping() {
       ["#carte/asymetrie", "Retour · Asymétrique"],
       ["#carte/symetrie", "Retour · Symétrique"],
       ["#carte/retours", "ECMP · Allers et retours"],
+      ["#carte/ha", "HA · Réplication fictive"],
+      ["#carte/ha-refus", "HA · Refus fictif"],
     ]).get(location.hash);
     if (sample && scenarios.some(([label]) => label === sample)) {
       f.scenario.value = sample;

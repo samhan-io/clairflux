@@ -32,3 +32,5 @@ Le suffixe `%ID` est résolu en IPv4 et IPv6. Une IP iControl REST sans suffixe 
 Cette collecte couvre les routes statiques à passerelle IP. Les routes de rejet, les groupes de passerelles et les routes par interface du domaine sélectionné interrompent la collecte. Compléter la topologie avec les réseaux directement connectés et les routes apprises avant de valider un repli vers le parent. Un relevé statique incomplet peut omettre une route locale effective et déclencher un repli uniquement dans la simulation. Les paramètres et décisions de traversée se vérifient dans [la documentation des contextes réseau](contextes.md).
 
 Références constructeur consultées le 30 décembre 2026. [F5 iControl REST, serveurs virtuels](https://clouddocs.f5.com/api/icontrol-rest/APIRef_tm_ltm_virtual.html) · [Membres de pool](https://clouddocs.f5.com/api/icontrol-rest/APIRef_tm_ltm_pool_members.html) · [Routes](https://clouddocs.f5.com/api/icontrol-rest/APIRef_tm_net_route.html). [Tests sur réponses synthétiques](../test_api_bigip.py) · [Test HTTPS local](../test_https.py).
+
+[Terminaison TLS, rechiffrement et diagnostic des certificats](bigip-tls.md)

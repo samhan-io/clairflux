@@ -41,5 +41,7 @@
   {"device":"FW-Ouest","id":"WEB-Ouest","src":"2001:db8:31::/64","dst":"2001:db8:32::10","proto":"tcp","port":"443","action":"deny","enabled":true,"log":true,"owner":"Réseau"},
   {"device":"FW-Centre","id":"HTTPS-DMZ","src":"198.18.51.0/24","dst":"198.18.52.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
   {"device":"FW-Centre","id":"HTTPS-ECMP","src":"198.18.53.0/24","dst":"198.18.54.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
-  {"device":"FW-LYS-01","id":"LYS-010","origin":{"vendor":"Check Point","number":"38","ref":"LYS-010"},"src":"any","dst":"any","proto":"any","port":"any","action":"deny","enabled":true,"log":true,"owner":"Équipe Sécurité"}
+  {"device":"FW-LYS-01","id":"LYS-010","origin":{"vendor":"Check Point","number":"38","ref":"LYS-010"},"src":"any","dst":"any","proto":"any","port":"any","action":"deny","enabled":true,"log":true,"owner":"Équipe Sécurité"},
+  {"device":"FW-HA-A","id":"HA-WEB","src":"198.18.55.0/24","dst":"198.18.56.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Démonstration fictive"},
+  {"device":"FW-HA-B","id":"HA-WEB","src":"198.18.55.0/24","dst":"198.18.56.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Démonstration fictive"}
 ]

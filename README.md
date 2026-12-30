@@ -8,7 +8,9 @@ Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4
 
 [![Tests](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml/badge.svg)](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml) [![Licence GPLv3](https://img.shields.io/badge/licence-GPLv3-007b70)](LICENSE)
 
-> **Bêta 0.3.4.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+[Session répliquée](https://samhan-io.github.io/clairflux/demo/#carte/ha) · [Refus au retour](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) · [Collecte HA](docs/collecte-ha.md) · [Laboratoire KVM](docs/lab-ha.md) · [Diagnostic TLS BIG-IP et limites](docs/bigip-tls.md)
+
+> **Bêta 0.3.5.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
 *English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 

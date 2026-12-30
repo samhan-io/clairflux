@@ -219,6 +219,24 @@ def explore(page):
     assert saved["selected"]["current"] == 1 and saved["returnSelected"]["current"] == 0
     pair = saved["branches"]["current"]["paths"][1]["return_paths"]["paths"][0]
     assert pair["verdict"] == "asymmetric" and pair["path"] == saved["result"]
+    page.locator("select[name=scenario]").select_option(index=17)
+    navigate(page, "Tracer le chemin")
+    page.locator("[data-return-branch='1']").wait_for()
+    page.locator("[data-branch='0']").click()
+    page.locator("[data-return-branch='1']").click()
+    assert (
+        page.locator(".session-diagnostic").get_attribute("data-stateful") == "observed"
+    )
+    assert "Données fictives" in page.locator(".session-diagnostic").inner_text()
+    assert "DEMO-REPLICATION" in page.locator(".session-diagnostic").inner_text()
+    page.locator("select[name=scenario]").select_option(index=18)
+    navigate(page, "Tracer le chemin")
+    page.locator("[data-return-branch='1']").click()
+    assert (
+        page.locator(".session-diagnostic").get_attribute("data-stateful") == "blocked"
+    )
+    assert "DEMO-REFUS" in page.locator(".session-diagnostic").inner_text()
+    assert "Réseau atteint" not in page.locator("#map-summary").inner_text()
     page.locator("#roundtrip").uncheck()
     navigate(page, "Tracer le chemin")
     page.locator("#map-canvas[data-status=delivered]").wait_for()

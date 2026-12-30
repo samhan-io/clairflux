@@ -152,7 +152,13 @@ function packetSteps(h, verbose = false) {
 
 // Un emplacement par visite, y compris si le même équipement réapparaît.
 
-function drawTrace(result, walk = false, divergence = null, isReturn = false) {
+function drawTrace(
+  result,
+  walk = false,
+  divergence = null,
+  isReturn = false,
+  stateful = null,
+) {
   const { hops, status, flow } = result;
 
   const n = hops.length,
@@ -226,6 +232,7 @@ function drawTrace(result, walk = false, divergence = null, isReturn = false) {
   const position = (i) =>
     i < 0 ? 100 : i === n ? width - 100 : 285 + gap + i * (210 + gap);
 
+  let beyondRefusal = false;
   for (let i = -1; i <= n; i++) {
     const x = position(i),
       y = 128,
@@ -233,18 +240,23 @@ function drawTrace(result, walk = false, divergence = null, isReturn = false) {
       source = i === -1;
 
     const stop = !ok && i === n - 1,
-      pending = !ok && i === n;
+      pending = beyondRefusal || (!ok && i === n);
 
     const kind = h ? h.profile.kind : source ? "source" : "target";
 
     const divergent = isReturn && h && i === divergence;
-    const color = stop
-      ? alert
-      : divergent
-        ? "#ffca67"
-        : pending
-          ? "#b0c5d9"
-          : teal;
+    const session =
+      h && stateful?.checks?.find((item) => item.device === h.device);
+    const refused = session?.status === "blocked";
+    const color = refused
+      ? "#ff857c"
+      : stop
+        ? alert
+        : divergent
+          ? "#ffca67"
+          : pending
+            ? "#b0c5d9"
+            : teal;
 
     const title = h ? h.device : source ? start.src : flow.dst;
 
@@ -254,21 +266,25 @@ function drawTrace(result, walk = false, divergence = null, isReturn = false) {
         ? "Source"
         : "Destination";
 
-    const badge = divergent
-      ? "Divergence"
-      : stop
-        ? reason
-        : pending
-          ? "Non confirmée"
-          : h
-            ? isReturn
-              ? "Routage retour"
-              : h.policy
-                ? "Autorisé"
-                : "Transit"
-            : source
-              ? "Départ"
-              : "Réseau atteint";
+    const badge = refused
+      ? "Refus journalisé"
+      : divergent
+        ? "Divergence"
+        : stop
+          ? reason
+          : pending
+            ? "Non confirmée"
+            : h
+              ? isReturn
+                ? "Routage retour"
+                : h.policy
+                  ? "Autorisé"
+                  : "Transit"
+              : source
+                ? "Départ"
+                : isReturn
+                  ? "Route vers réseau"
+                  : "Réseau atteint";
 
     const half = h ? 105 : 80;
 
@@ -276,11 +292,13 @@ function drawTrace(result, walk = false, divergence = null, isReturn = false) {
       const left = x + half,
         end = left + gap - 4;
 
-      // Le dernier segment reste sans flèche si le réseau n’est pas atteint.
+      // Après le refus, seul le tracé théorique subsiste.
+      beyondRefusal ||= refused;
+      const hypothetical = stop || beyondRefusal;
 
-      links += `<path d="M${left} ${y}H${end - 5}" stroke="${stop ? soft : teal}" stroke-width="2.5" ${stop ? 'stroke-dasharray="5 5"' : ""}/>`;
+      links += `<path d="M${left} ${y}H${end - 5}" stroke="${hypothetical ? soft : teal}" stroke-width="2.5" ${hypothetical ? 'stroke-dasharray="5 5"' : ""}/>`;
 
-      if (!stop)
+      if (!hypothetical)
         links += `<path d="M${end - 10} ${y - 6}l10 6-10 6z" fill="${teal}"/>`;
       // Signale les changements de contexte, même sans route sélectionnée.
       if (h?.context_link) {
@@ -410,6 +428,23 @@ function drawTrace(result, walk = false, divergence = null, isReturn = false) {
       }
 
       for (const item of contextProfile(h.profile)) line(item, true);
+      for (const check of stateful?.checks?.filter(
+        (item) => item.device === h.device,
+      ) || []) {
+        section(
+          {
+            observed: "Session observée",
+            blocked: "Refus journalisé",
+            risk: "Risque de session",
+            unknown: "Session inconnue",
+          }[check.status] || "Session inconnue",
+        );
+        if (divergent && refused) line("Divergence");
+        if (check.cluster) line(check.cluster);
+        if (check.kind === "replicated") line("Répliquée depuis " + check.peer);
+        line(check.message);
+        if (check.ref) line(check.ref);
+      }
       if (walk && !isReturn) line(walkProfile(h));
       for (const row of packetSteps(h, walk)) {
         section(row.title);

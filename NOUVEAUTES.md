@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.5 — Bêta du 30 décembre 2026
+
+- Chaque retour peut afficher les observations de session par membre HA, les refus localisés et les incertitudes de synchronisation.
+- Collecte HTTPS ciblée FortiGate et PAN-OS, import transactionnel des observations horodatées et plans de laboratoire KVM pour quatre constructeurs.
+- Deux démonstrations fictives illustrent la réplication et le refus. La validation de basculement sur équipements reste ouverte.
+
 ## 0.3.4 — Bêta du 30 décembre 2026
 
 - [Retours multiples par chemin aller](docs/retour.md) en combinant les options **Tous les chemins** et **Calculer le retour**.

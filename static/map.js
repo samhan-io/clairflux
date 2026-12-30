@@ -95,6 +95,30 @@ function mountMap(form, nodes, edges, renderPath) {
         ? "Réseau atteint"
         : "Indéterminé";
   }
+  const sessionLabel = (state) =>
+    ({
+      observed: "Session observée",
+      blocked: "Refus journalisé",
+      risk: "Risque de session",
+      unknown: "Session inconnue",
+    })[state] || "Session inconnue";
+  function evidenceDetails(check) {
+    const sync = {
+      sync_up: "Synchro active",
+      sync_down: "Synchro en panne",
+      sync_disabled: "Synchro désactivée",
+    }[check.sync];
+    return [
+      check.cluster && [check.cluster, check.mode].join(" · "),
+      check.kind === "replicated" && "Réplication depuis " + check.peer,
+      sync && [sync, check.sync_peer, check.sync_at].join(" · "),
+      check.ref,
+      check.observed_at,
+    ]
+      .filter(Boolean)
+      .map((value) => " · " + esc(value))
+      .join("");
+  }
   function showMap(view) {
     mode = view;
     const key = view === "network" ? model?.lastView : view;
@@ -130,8 +154,8 @@ function mountMap(form, nodes, edges, renderPath) {
             <div class="path-choices">${returnSet.paths
               .map(
                 (item, i) =>
-                  `<button type="button" data-return-branch="${i}" data-verdict="${esc(item.verdict)}" aria-pressed="${i === model.returnSelected[key]}">
-              <b>${i + 1} · ${verdictLabel[item.verdict]}</b> ${esc(item.observed.join(" → ") || "Aucun trajet calculable")}</button>`,
+                  `<button type="button" data-return-branch="${i}" data-verdict="${esc(item.verdict)}" ${item.stateful ? `data-stateful="${esc(item.stateful.status)}"` : ""} aria-pressed="${i === model.returnSelected[key]}">
+              <b>${i + 1} · ${verdictLabel[item.verdict]}</b> ${esc(item.observed.join(" → ") || "Aucun trajet calculable")}${item.stateful ? `<small>${esc(sessionLabel(item.stateful.status))}</small>` : ""}</button>`,
               )
               .join("")}</div></div>`
         : "";
@@ -139,7 +163,7 @@ function mountMap(form, nodes, edges, renderPath) {
         <div class="switcher"><button type="button" data-direction="forward" aria-pressed="${model.direction !== "return"}">Aller</button><button type="button" data-direction="return" aria-pressed="${model.direction === "return"}" ${analysis.path ? "" : "disabled"}>Retour</button></div></div>
         <div class="return-compare"><span>Aller inversé</span><b>${sequence(analysis.expected)}</b>
         <span>Retour calculé</span><b>${sequence(analysis.observed)}</b></div>
-        <div class="return-note">${esc(analysis.message)}<br>Routage seul · sessions et politiques retour non vérifiées.</div>`;
+        <div class="return-note">${esc(analysis.message)}<br>Le trajet relève du routage. Les observations de session sont distinctes et ne prédisent pas le résultat d’un nouveau flux.</div>${analysis.stateful ? `<div class="session-diagnostic" data-stateful="${esc(analysis.stateful.status)}"><strong>${esc(sessionLabel(analysis.stateful.status))}</strong><p>${analysis.stateful.source === "demo" ? "Données fictives de démonstration" : "Relevé de session"} · ${esc(analysis.stateful.message)}</p>${(analysis.stateful.checks || []).map((check) => `<p data-session-device="${esc(check.device)}" data-stateful="${esc(check.status)}"><b>${esc(check.device)} · ${esc(sessionLabel(check.status))}</b> · ${esc(check.message)}${evidenceDetails(check)}</p>`).join("")}</div>` : ""}`;
       for (const button of returnOptions.querySelectorAll("[data-direction]"))
         button.onclick = () => {
           model.direction = button.dataset.direction;
@@ -219,6 +243,7 @@ function mountMap(form, nodes, edges, renderPath) {
           $("#walk").checked,
           model.direction === "return" ? analysis?.divergence : null,
           model.direction === "return",
+          model.direction === "return" ? analysis?.stateful : null,
         );
     viewport.innerHTML = draw.html;
     // Seules les routes effectivement empruntées sont surlignées dans l’inventaire.
@@ -313,9 +338,11 @@ function mountMap(form, nodes, edges, renderPath) {
     $("#map-export").disabled = !r;
     $("#map-overview").setAttribute("aria-pressed", network);
     $("#map-path").setAttribute("aria-pressed", !network);
+    const blockedReturn =
+      model?.direction === "return" && analysis?.stateful?.status === "blocked";
     $("#map-summary").dataset.tone = network
       ? "all"
-      : r.status === "denied"
+      : blockedReturn || r.status === "denied"
         ? "stop"
         : r.status === "delivered"
           ? "ok"
@@ -324,7 +351,11 @@ function mountMap(form, nodes, edges, renderPath) {
       "#map-summary",
       network
         ? devices.length + " équipements"
-        : status(r) +
+        : (blockedReturn
+            ? "Refus journalisé"
+            : model.direction === "return" && r.status === "delivered"
+              ? "Route vers le réseau"
+              : status(r)) +
             " · " +
             r.hops.length +
             " saut" +
@@ -568,7 +599,7 @@ function mountMap(form, nodes, edges, renderPath) {
       sets &&
       query.roundtrip &&
       !e.submitter &&
-      location.hash === "#carte/retours"
+      ["#carte/retours", "#carte/ha", "#carte/ha-refus"].includes(location.hash)
     ) {
       const index = model.current.return_paths?.paths.findIndex(
         (a) => a.verdict === "asymmetric",
