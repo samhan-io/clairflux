@@ -417,7 +417,14 @@ def fetch(client, options):
         except ValueError as exc:
             detail = str(exc).removeprefix("FortiGate : ")
             raise _error(f"politique {policy_id} : {detail}") from None
+        # Le suffixe d'expansion appartient à ClairFlux, pas à l'identifiant CMDB.
+        origin = {"vendor": "FortiGate", "number": str(policy_id)}
+        name = policy.get("name")
+        if _name(name):
+            origin["ref"] = name
         for index, rule in enumerate(expanded, start=1):
             rule_id = str(policy_id) if len(expanded) == 1 else f"{policy_id}:{index}"
-            rules.append({**rule, "device": client.device, "id": rule_id})
+            rules.append(
+                {**rule, "device": client.device, "id": rule_id, "origin": origin}
+            )
     return engine.normalize(rules)

@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 0.3.1 — Bêta du 30 décembre 2026
+
+- [Carte interactive](ROUTING.md) avec panneau de recherche, zoom, déplacement et inspection des équipements.
+- Chemin surligné, traductions avant et après, distinction entre refus explicite et trajet indéterminé.
+- Comparaison graphique avec une demande et export JSON du chemin. Neuf scénarios publics.
+- Étapes internes, références constructeur et [liens inter-VDOM](ROUTING.md) déclarés sur FortiGate.
+- [Revue de provenance](docs/provenance.md) avant publication.
+
 ## 0.3.0 — Bêta du 29 décembre 2026
 
 - Clients HTTPS et profils d’inventaire en lecture avec proposition de changement. [Matrice et limites](docs/compatibilite.md).

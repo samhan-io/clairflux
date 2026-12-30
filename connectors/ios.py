@@ -86,7 +86,11 @@ def _parse(entry, name, device):
             _network(ace, _DST),
             ("any" if ace["protocol"] == "ip" else ace["protocol"], _port(ace)),
         )
-        ordered[number] = dict(row, device=device)
+        ordered[number] = dict(
+            row,
+            device=device,
+            origin={"vendor": "Cisco IOS XE", "number": seq, "ref": name},
+        )
     rows = [ordered[n] for n in sorted(ordered) if ordered[n] is not None]
     check(rows)
     return rows

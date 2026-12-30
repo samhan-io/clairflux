@@ -117,9 +117,86 @@ class FortiRoutesTests(unittest.TestCase):
         )
         for item in result:
             self.assertEqual(item["device"], firewall.device)
+            self.assertNotIn("vdom_link", item)
             self.assertEqual(
                 datetime.fromisoformat(item["observed_at"]).utcoffset(), timedelta(0)
             )
+
+    def test_routes_across_numbered_and_unnumbered_vdom_links(self):
+        firewall = Firewall(
+            ipv4=reply(
+                4,
+                [
+                    route(interface="vlink0", gateway="0.0.0.0"),
+                    route(interface="vlink0", gateway="", ip_mask="198.51.100.0/24"),
+                    route(interface="vlink0", type="bgp", ip_mask="203.0.113.0/24"),
+                    route(
+                        interface="vlink0",
+                        type="connect",
+                        gateway="0.0.0.0",
+                        ip_mask="192.0.2.0/30",
+                    ),
+                ],
+            ),
+            ipv6=reply(
+                6,
+                [
+                    route(
+                        interface="vlink0",
+                        type="ospf",
+                        gateway="fe80::2",
+                        ip_mask="2001:db8:20::/64",
+                        ip_version=6,
+                    ),
+                ],
+            ),
+        )
+        result = fetch(
+            firewall,
+            {
+                "families": [4, 6],
+                "gateways": {"fe80::2%vlink0": "FG-B"},
+                "vdom_links": {"vlink0": "FG-B"},
+            },
+        )
+        self.assertEqual(
+            [
+                (r["prefix"], r["next_hop"], r["protocol"], r["vdom_link"])
+                for r in result
+            ],
+            [
+                ("0.0.0.0/0", "FG-B", "static", "vlink0"),
+                ("198.51.100.0/24", "FG-B", "static", "vlink0"),
+                ("203.0.113.0/24", "FG-B", "bgp", "vlink0"),
+                ("192.0.2.0/30", "FG-B", "vdom_transit", "vlink0"),
+                ("2001:db8:20::/64", "FG-B", "ospf", "vlink0"),
+            ],
+        )
+
+    def test_rejects_conflicting_gateway_and_inter_vdom_link(self):
+        cases = (
+            (4, "192.0.2.1", "198.51.100.0/24", "192.0.2.1"),
+            (6, "fe80::1", "2001:db8::/32", "fe80::1%vlink0"),
+        )
+        for family, gateway, prefix, key in cases:
+            with (
+                self.subTest(family=family),
+                self.assertRaisesRegex(ValueError, "conflit"),
+            ):
+                row = route(
+                    interface="vlink0",
+                    gateway=gateway,
+                    ip_mask=prefix,
+                    ip_version=family,
+                )
+                fetch(
+                    Firewall(**{f"ipv{family}": reply(family, [row])}),
+                    {
+                        "families": [family],
+                        "gateways": {key: "AUTRE"},
+                        "vdom_links": {"vlink0": "FG-B"},
+                    },
+                )
 
     def test_rejects_an_invalid_or_truncated_response(self):
         cases = (
@@ -147,6 +224,8 @@ class FortiRoutesTests(unittest.TestCase):
             [route(ip_mask="192.0.2.1/24")],
             [route(ip_version=6)],
             [route(gateway="192.0.2.2")],
+            [route(gateway="0.0.0.0", interface="vlink0")],
+            [route(gateway="", interface="vlink0")],
             [route(type="connect", gateway="0.0.0.0")],
             [route(type="connect", ip_mask="192.0.2.0/24")],
         )
@@ -166,6 +245,11 @@ class FortiRoutesTests(unittest.TestCase):
             {"gateways": {"192.0.2.1": "edge"}},
             {"gateways": {"fe80::1": "routeur"}},
             {"gateways": {"192.0.2.1": []}},
+            {"vdom_links": []},
+            {"vdom_links": {"Null": "FG-B"}},
+            {"vdom_links": {"vlink0%port1": "FG-B"}},
+            {"vdom_links": {"vlink0": "edge"}},
+            {"vdom_links": {"vlink0": []}},
         )
         firewall = Firewall()
         for invalid in cases:

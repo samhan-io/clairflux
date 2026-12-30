@@ -125,7 +125,7 @@ def fortigate(text):
                 and obj.get("nat", "disable") == "disable",
                 "interface, horaire ou NAT non représentable",
             )
-            yield rule(
+            row = rule(
                 key,
                 {"accept": "allow", "deny": "deny"}[obj["action"]],
                 {"enable": True, "disable": False}[obj["status"]],
@@ -134,6 +134,7 @@ def fortigate(text):
                 addresses[obj["dstaddr"]],
                 services[obj["service"]],
             )
+            yield {**row, "origin": {"vendor": "FortiGate", "number": key}}
 
 
 def panos(text):
@@ -183,7 +184,7 @@ def panos(text):
             check(values.get(tag, "no") == "no")
         flags = {"yes": True, "no": False}
         start, end = flags[values["log-start"]], flags[values["log-end"]]
-        yield rule(
+        row = rule(
             entry.attrib["name"],
             {"allow": "allow", "deny": "deny", "drop": "deny"}[values["action"]],
             not flags[values["disabled"]],
@@ -191,6 +192,14 @@ def panos(text):
             values["source"],
             values["destination"],
         )
+
+        yield {
+            **row,
+            "origin": {
+                "vendor": "PAN-OS",
+                "ref": entry.attrib.get("uuid") or entry.attrib["name"],
+            },
+        }
 
 
 def cp_object(obj, kind):
@@ -257,7 +266,7 @@ def checkpoint(text):
             "per-session per-connection accounting enable-firewall-session",
         )
         track = cp_object(item["track"]["type"], "Track")
-        yield rule(
+        row = rule(
             item["uid"],
             {"Accept": "allow", "Drop": "deny"}[
                 cp_object(item["action"], "RulebaseAction")
@@ -267,6 +276,15 @@ def checkpoint(text):
             cp_member(item["source"]),
             cp_member(item["destination"]),
         )
+
+        yield {
+            **row,
+            "origin": {
+                "vendor": "Check Point",
+                "number": str(item["rule-number"]),
+                "ref": item["uid"],
+            },
+        }
 
 
 def stormshield(text):

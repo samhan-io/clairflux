@@ -92,12 +92,12 @@ def submit(database, account, kind, device, text):
     return submit_rows(database, account, kind, device, incoming)
 
 
-def submit_rows(database, account, kind, device, incoming):
+def submit_rows(database, account, kind, device, incoming, *, vdom=None):
     """Le serveur revalide chaque règle. Une collecte ne peut jamais décider."""
     incoming = app.engine.normalize(incoming)
     if not incoming or any(row["device"] != device for row in incoming):
         raise ValueError("Équipement incohérent.")
-    return submit_change(database, account, kind, device, incoming)
+    return submit_change(database, account, kind, device, incoming, vdom=vdom)
 
 
 def submit_change(
@@ -110,6 +110,7 @@ def submit_change(
     ltm=False,
     route_driver=None,
     snapshot=False,
+    vdom=None,
 ):
     """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
@@ -128,6 +129,9 @@ def submit_change(
             raise PermissionError
         active, base = app.fetch(db)
         previous = app.topology_for(db, base, active)
+        expected = previous["profiles"].get(device, {}).get("vdom")
+        if expected and vdom is not None and expected != vdom:
+            raise ValueError("Le VDOM demandé ne correspond pas au contexte déclaré.")
         proposal = "json"
         if snapshot:
             target, topology = inventory.merge(active, previous, device, incoming)
@@ -273,6 +277,9 @@ def main():
                     client.device,
                     routes,
                     route_driver=args.kind,
+                    vdom=options.get("vdom", "root")
+                    if args.kind == "fortiroutes"
+                    else None,
                 )
                 print(json.dumps({**result, "routes": len(routes)}))
                 return
@@ -293,7 +300,14 @@ def main():
                 return
             rows = connectors.fetch(args.kind, client, options)
             result = submit_rows(
-                args.db, args.account, "API " + args.kind, client.device, rows
+                args.db,
+                args.account,
+                "API " + args.kind,
+                client.device,
+                rows,
+                vdom=options.get("vdom", "root")
+                if args.kind in ("fortigate", "fortimanager")
+                else None,
             )
             print(json.dumps({**result, "rules": len(rows)}))
             return

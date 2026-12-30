@@ -18,9 +18,9 @@ def merge(rules, topology, device, document):
         if not isinstance(items, list) or not items:
             raise ValueError("Politique vide.")
         for item in items:
-            if not isinstance(item, dict) or set(item) != set(engine.FIELDS) - {
-                "device"
-            }:
+            if not isinstance(item, dict) or set(item) - {"origin"} != set(
+                engine.FIELDS
+            ) - {"device"}:
                 raise ValueError("Règle invalide.")
             for key in ("src", "dst"):
                 if not isinstance(item[key], str):
@@ -71,7 +71,13 @@ def replace_routes(topology, rules, device, routes, static_only):
         raise ValueError("Routes statiques attendues.")
 
     def key(r):
-        return (r["device"], r["prefix"], r["next_hop"], protocol(r))
+        return (
+            r["device"],
+            r["prefix"],
+            r["next_hop"],
+            protocol(r),
+            r.get("vdom_link"),
+        )
 
     def family(r):
         return engine._network(r["prefix"], "prefix").version

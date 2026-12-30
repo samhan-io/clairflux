@@ -23,7 +23,7 @@ PROTOCOLS = {
 
 
 def _options(options, device):
-    fields(options, "gateways", "vdom families")
+    fields(options, "gateways", "vdom families vdom_links")
     vdom = options.get("vdom", "root")
     check(
         isinstance(vdom, str)
@@ -41,7 +41,20 @@ def _options(options, device):
     gateways = options["gateways"]
     check(isinstance(gateways, dict) and len(gateways) <= routing.MAX_ROUTES)
     names = {engine._label(name, "passerelle") for name in gateways.values()}
-    return vdom, families, fib._mapping(gateways, names, device)
+    links = options.get("vdom_links", {})
+    check(
+        isinstance(links, dict) and len(links) <= routing.MAX_ROUTES,
+        "Associations inter-VDOM invalides.",
+    )
+    for interface, peer in links.items():
+        check(
+            fib._interface(interface).lower() != "null"
+            and engine._label(interface, "interface inter-VDOM") == interface
+            and engine._label(peer, "équipement inter-VDOM") == peer
+            and peer != device,
+            "Association inter-VDOM invalide.",
+        )
+    return vdom, families, fib._mapping(gateways, names, device), links
 
 
 def _snapshot(client, vdom, family, headers):
@@ -82,7 +95,7 @@ def _snapshot(client, vdom, family, headers):
     return rows, stamp, data.get("serial")
 
 
-def _route(row, family, names):
+def _route(row, family, names, links):
     fields(
         row,
         "gateway interface ip_mask ip_version type",
@@ -123,20 +136,37 @@ def _route(row, family, names):
         "Protocole hors modèle.",
     )
     protocol = PROTOCOLS[route_type]
+    peer = links.get(interface)
+    if peer is not None and row["gateway"] == "" and protocol != "connected":
+        # Un lien explicitement associé permet un saut sans adresse de passerelle.
+        return str(prefix), protocol, peer, interface
     address = fib._address(row["gateway"], family)
     if protocol == "connected":
         check(
             address.is_unspecified and prefix.prefixlen > 0,
             "Route connectée incohérente.",
         )
-        return str(prefix), protocol, None
+        if peer is not None:
+            return str(prefix), "vdom_transit", peer, interface
+        return str(prefix), protocol, None, None
+    if peer is not None:
+        check(
+            not (address.is_multicast or address.is_loopback),
+            "Passerelle inter-VDOM invalide.",
+        )
+        key = (address, interface if family == 6 and address.is_link_local else None)
+        check(
+            names.get(key, peer) == peer,
+            "Passerelle en conflit avec le lien inter-VDOM.",
+        )
+        return str(prefix), protocol, peer, interface
     target = fib._resolve({"dev": interface, "gateway": row["gateway"]}, family, names)
-    return str(prefix), protocol, target
+    return str(prefix), protocol, target, None
 
 
 def fetch(client, options):
     """Retourner un relevé valide par famille, ou échouer sans résultat partiel."""
-    vdom, families, names = _options(options, client.device)
+    vdom, families, names, links = _options(options, client.device)
     check(
         isinstance(client.secret, str)
         and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", client.secret),
@@ -160,20 +190,21 @@ def fetch(client, options):
         )
         for index, row in enumerate(rows, 1):
             try:
-                prefix, protocol, target = _route(row, family, names)
+                prefix, protocol, target, link = _route(row, family, names, links)
                 check(prefix not in seen, "Plusieurs chemins pour le même préfixe.")
             except ValueError as error:
                 raise ValueError(
                     f"Route FortiOS IPv{family} n°{index} : {error}"
                 ) from None
             seen.add(prefix)
-            routes.append(
-                {
-                    "device": client.device,
-                    "prefix": prefix,
-                    "next_hop": target,
-                    "protocol": protocol,
-                    "observed_at": stamp,
-                }
-            )
+            result = {
+                "device": client.device,
+                "prefix": prefix,
+                "next_hop": target,
+                "protocol": protocol,
+                "observed_at": stamp,
+            }
+            if link is not None:
+                result["vdom_link"] = link
+            routes.append(result)
     return routes

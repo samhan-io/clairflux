@@ -104,12 +104,21 @@ class PanosApiTests(unittest.TestCase):
             },
         )
         self.assertTrue(all(row["log"] and row["enabled"] for row in rules[:6]))
+        self.assertEqual(
+            [row["origin"] for row in rules[:6]],
+            [{"vendor": "PAN-OS", "ref": "simulation"}] * 6,
+        )
+        self.assertTrue(all("origin" not in row for row in rules[6:]))
         self.assertEqual([row["action"] for row in rules], ["allow"] * 6 + ["deny"] * 2)
         self.assertEqual(
             engine.simulate(
                 rules, firewall.device, "2001:db8:20::2", "2001:db8:ff::1", "udp", 9002
             ),
-            {"action": "allow", "id": "applications [6]"},
+            {
+                "action": "allow",
+                "id": "applications [6]",
+                "origin": {"vendor": "PAN-OS", "ref": "simulation"},
+            },
         )
 
     def test_zone_projection_respects_intra_and_interzone_and_defaults(self):

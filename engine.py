@@ -95,6 +95,27 @@ def _flag(value, name):
     return value
 
 
+def origin_fields(row):
+    """Conserver les références explicites sans calculer de numéro depuis l’ordre local."""
+    if "origin" not in row:
+        return {}
+    raw = row["origin"]
+    if (
+        not isinstance(raw, dict)
+        or "vendor" not in raw
+        or raw.keys() - {"vendor", "number", "ref"}
+    ):
+        raise ValueError("Origine de règle invalide.")
+    origin = {k: _label(v, k) for k, v in raw.items()}
+    if "number" in origin and not re.fullmatch(r"[0-9]{1,20}", origin["number"]):
+        raise ValueError("Numéro constructeur invalide.")
+    return {"origin": origin}
+
+
+def decision_for(rule):
+    return {"action": rule["action"], "id": rule["id"], **origin_fields(rule)}
+
+
 def normalize(rules):
     """Valide et copie les règles, en conservant leur ordre dans le fichier."""
     if not isinstance(rules, list):
@@ -129,6 +150,7 @@ def normalize(rules):
                 {
                     "device": device,
                     "id": rule_id,
+                    **origin_fields(rule),
                     "src": "any"
                     if source == ANY_NETWORK
                     else "any6"
@@ -305,7 +327,7 @@ def simulate_index(index, src, dst, proto, port):
 
     for rule, criteria in index:
         if criteria.matches(source, destination, protocol, port):
-            return {"action": rule["action"], "id": rule["id"]}
+            return decision_for(rule)
     return {"action": "deny", "id": None}
 
 

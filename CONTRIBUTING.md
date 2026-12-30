@@ -16,6 +16,12 @@ Les tickets sont publics. N'y joignez jamais de politique réelle ni de données
 4. Ne modifiez pas silencieusement le format des règles, leur ordre ou la portée d'un accès. Signalez explicitement tout changement de comportement.
 5. Vérifiez que les exemples restent fictifs et qu'aucun secret ou fichier local n'est inclus.
 
+## Origine des contributions
+
+Décrire le besoin fonctionnel dans ses propres termes et conserver les preuves du travail réalisé. Ne pas reprendre de code, capture, icône, texte, logo, charte ou mise en page distinctive d’un autre logiciel sans droits vérifiés. Pour tout élément externe, indiquer l’auteur, le lien, la version, les conditions de réutilisation et les mentions requises. Une ressource sans origine démontrée doit rester hors du dépôt.
+
+Suivre la [revue de provenance](docs/provenance.md) avant de modifier le registre. Toute modification du registre ou du contrôle lui-même demande une relecture spécifique.
+
 ## Vérifications
 
 Depuis le dossier du projet, exécutez :

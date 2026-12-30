@@ -6,7 +6,9 @@
     "SW-01",
     "RTR-01",
     "ADC-01",
-    "Transit-X"
+    "Transit-X",
+    "FG-LAN",
+    "FG-DMZ"
   ],
   "routes": [
     {
@@ -103,9 +105,51 @@
       "device": "ADC-01",
       "prefix": "10.91.0.0/24",
       "next_hop": null
+    },
+    {
+      "device": "FG-LAN",
+      "prefix": "198.18.1.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "FG-LAN",
+      "prefix": "198.18.2.0/24",
+      "next_hop": "FG-DMZ",
+      "vdom_link": "lan-dmz0",
+      "protocol": "static"
+    },
+    {
+      "device": "FG-DMZ",
+      "prefix": "198.18.2.0/24",
+      "next_hop": null
     }
   ],
   "nat": [
+    {
+      "id": "VIP-WEB",
+      "device": "FW-PAR-01",
+      "type": "dnat",
+      "src": "10.10.8.5",
+      "dst": "198.51.100.40",
+      "proto": "tcp",
+      "port": "443",
+      "translated_ip": "10.20.8.9",
+      "translated_port": 8443
+    },
+    {
+      "id": "CENTRAL-OUT",
+      "origin": {
+        "vendor": "FortiGate",
+        "number": "94"
+      },
+      "device": "FW-PAR-01",
+      "type": "snat",
+      "src": "10.10.8.5",
+      "dst": "10.20.8.9",
+      "proto": "tcp",
+      "port": "8443",
+      "translated_ip": "10.20.8.1"
+    },
     {
       "id": "PAR-SNAT-001",
       "device": "FW-PAR-01",
@@ -140,6 +184,12 @@
     }
   ],
   "profiles": {
+    "FW-PAR-01": {
+      "kind": "firewall",
+      "filter": "rules",
+      "technology": "fortinet-fortigate",
+      "pipeline": "fortigate_central_nat"
+    },
     "SW-01": {
       "kind": "switch_l3",
       "filter": "none"
@@ -150,12 +200,29 @@
     },
     "ADC-01": {
       "kind": "bigip",
-      "technology":"f5-bigip-ltm","label":"F5 BIG-IP LTM",
+      "technology": "f5-bigip-ltm",
+      "label": "F5 BIG-IP LTM",
       "filter": "none"
     },
     "Transit-X": {
       "kind": "unknown",
       "filter": "unknown"
+    },
+    "FG-LAN": {
+      "kind": "firewall",
+      "filter": "rules",
+      "technology": "fortinet-fortigate",
+      "pipeline": "fortigate_central_nat",
+      "vdom": "LAN",
+      "chassis": "FG-LAB"
+    },
+    "FG-DMZ": {
+      "kind": "firewall",
+      "filter": "rules",
+      "technology": "fortinet-fortigate",
+      "pipeline": "fortigate_central_nat",
+      "vdom": "DMZ",
+      "chassis": "FG-LAB"
     }
   },
   "virtuals": [

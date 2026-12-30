@@ -148,12 +148,19 @@ def _convert(rule, objects, family, device, budget):
     services = _expand(rule["service"], objects, family, True)
     count = len(sources) * len(destinations) * len(services)
     check(0 < count <= budget)
+    # Toutes les variantes gardent le numéro dans la couche et l'UID d'origine.
+    origin = {
+        "vendor": "Check Point",
+        "number": str(rule["rule-number"]),
+        "ref": rule["uid"],
+    }
     for i, (src, dst, (proto, port)) in enumerate(
         product(sources, destinations, services), 1
     ):
         yield {
             "device": device,
             "id": rule["uid"] + (f"#{i}" if count > 1 else ""),
+            "origin": origin,
             "src": src,
             "dst": dst,
             "proto": proto,

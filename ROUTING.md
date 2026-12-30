@@ -2,6 +2,15 @@
 
 ClairFlux utilise une topologie JSON déclarée pour suivre un flux à travers plusieurs équipements. Les règles de filtrage restent dans la politique sélectionnée. Le moteur travaille hors ligne à partir de ces deux entrées.
 
+## Carte interactive
+
+[Essayer les neuf scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les deux derniers présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate.
+
+- **Chemin** suit chaque passage, même en cas de boucle. Les flèches indiquent la progression calculée. Les encadrés affichent la règle, les traductions et la route. Le rouge signale un refus et l’orange une incertitude ou un arrêt du calcul. Le segment pointillé ne confirme aucune connectivité.
+- **Topologie** replace le chemin dans l’inventaire actif. Les couches NAT et VIP et Politiques révèlent des liens supplémentaires. Une route propre à une demande ne figure que dans sa vue Chemin tant qu’elle reste en attente.
+- Cliquer sur un équipement du trajet affiche les flux en entrée et en sortie. Utiliser la recherche dans la vue courante et Entrée pour parcourir les correspondances. Glisser pour déplacer, utiliser la molette ou les boutons pour zoomer, puis Recentrer pour ajuster tout le dessin. Au clavier, utiliser les flèches et les touches + et − dans la carte.
+- L’export du chemin conserve le résultat JSON avec la requête et la version. Traiter ces fichiers comme des données réseau sensibles. Le changement de requête invalide le dessin précédent.
+
 ## Topologie JSON
 
 Le fichier [examples/topology.json](examples/topology.json) accompagne la politique [demo.json](demo.json). Pour les deux fichiers de démonstration, partez de `FW-PAR-01` avec la source `10.10.1.5`, la destination `10.20.0.10`, le protocole TCP et le port `443`. Le parcours applique un SNAT à Paris, puis un DNAT à Nantes. Le réseau de destination déclaré est `10.40.0.0/16`.
@@ -33,7 +42,17 @@ Sans profil, le comportement historique de pare-feu à refus implicite s’appli
 
 Les routes portent un protocol. Pour bgp, ospf et isis, renseigner observed_at au format ISO 8601 avec fuseau. [Importer une table active](docs/fib.md). Vérifier que les relevés sont contemporains. Les sessions de routage ne sont pas établies par ClairFlux.
 
-## Ordre de simulation du pare-feu
+## Étapes internes et contextes
+
+Sur la carte, cocher **Étapes internes** pour lire les contrôles exécutés par saut, y compris les recherches sans traduction. Le tableau JSON `steps` s’arrête au premier échec. Une traduction de source à Paris peut précéder une traduction de destination à Nantes car le traitement recommence sur chaque équipement.
+
+Pour modéliser une nouvelle session FortiGate avec Central NAT, définir `pipeline: "fortigate_central_nat"` dans un profil de pare-feu de technologie `fortinet-fortigate` avec filtrage `rules`. Le moteur recherche le DNAT, puis la route vers la destination traduite, puis la règle de sécurité et enfin le SNAT si autorisé. Déclarer les traductions dans la topologie. Cette simulation L3/L4 ne reproduit ni les sessions existantes ni tous les contrôles FortiOS. [Fortinet, hamidr, 11 août 2025](https://community.fortinet.com/fortigate-3/troubleshooting-tip-central-nat-packet-processing-troubleshooting-steps-and-traffic-flow-211869).
+
+Déclarer un équipement logique par VDOM, chacun avec son propre jeu de règles et de routes. Renseigner un même `chassis`, un `vdom` distinct et une route portant `vdom_link` et le `next_hop` du pair. Voir FG-LAN et FG-DMZ dans l’exemple. Une cible sur le préfixe de transit seul donne `unknown_transit`. Il faut associer les interfaces explicitement lors de la [collecte des routes](docs/api-fortiroutes.md). [Comparaison des contextes par constructeur](docs/contextes.md).
+
+Les règles et traductions peuvent porter une référence facultative telle que `"origin":{"vendor":"FortiGate","number":"731","ref":"WEB"}`. Le numéro est une chaîne de 1 à 20 chiffres, indépendante de la position de la règle. En son absence, la carte indique la référence fournie ou l’identifiant local. Les références de démonstration sont fictives.
+
+## Ordre de simulation du pare-feu générique
 
 1. Appliquer le DNAT correspondant, le cas échéant.
 2. Évaluer les règles actives de l’équipement dans l’ordre de la politique avec le flux obtenu. La première règle qui correspond décide. Le filtrage refuse le flux en l’absence de règle correspondante.

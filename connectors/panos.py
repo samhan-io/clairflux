@@ -335,7 +335,7 @@ def _variants(fields, addresses, services):
                 yield source, target, proto, port
 
 
-def _append(rules, device, name, flags, variants, reserved):
+def _append(rules, device, name, flags, variants, reserved, origin=None):
     """Développe une règle à sa place et borne le produit cartésien."""
     for index, (source, target, protocol, port) in enumerate(variants, start=1):
         if len(rules) >= engine.MAX_RULES:
@@ -347,18 +347,19 @@ def _append(rules, device, name, flags, variants, reserved):
             while key in reserved:
                 key += "+"
             reserved.add(key)
-        rules.append(
-            dict(
-                flags,
-                device=device,
-                id=key,
-                src=source,
-                dst=target,
-                proto=protocol,
-                port=port,
-                owner="",
-            )
+        row = dict(
+            flags,
+            device=device,
+            id=key,
+            src=source,
+            dst=target,
+            proto=protocol,
+            port=port,
+            owner="",
         )
+        if origin is not None:
+            row["origin"] = origin.copy()
+        rules.append(row)
 
 
 def fetch(client, options):
@@ -416,6 +417,10 @@ def fetch(client, options):
             _flags(fields),
             _variants(fields, addresses, services),
             reserved,
+            {
+                "vendor": "PAN-OS",
+                "ref": entry.get("uuid") or name,
+            },
         )
     if zones[0] is not None:
         name = "intrazone-default" if same_zone else "interzone-default"

@@ -49,7 +49,7 @@ def snapshot():
                     "trace": api(db, "trace", flow, **viewer),
                 }
         scenarios = [
-            ("IPv4 · SNAT et DNAT", "10.10.1.5", "10.20.0.10", ""),
+            ("Paris → Nantes · 2 pare-feu", "10.10.1.5", "10.20.0.10", ""),
             ("IPv6 · route BGP", "2001:db8:10::5", "2001:db8:20::10", ""),
             ("CGNAT · liaison connue", "100.64.1.5", "192.0.2.10", "41234"),
             ("CGNAT · port inconnu", "100.64.1.5", "192.0.2.10", ""),
@@ -58,6 +58,9 @@ def snapshot():
             [
                 ("Switch L3 → routeur → BIG-IP", "10.90.0.5", "192.0.2.200", ""),
                 ("Transit inconnu", "10.90.0.5", "192.0.2.201", ""),
+                ("Refus HTTPS explicite · Lyon", "10.50.7.7", "10.20.99.2", ""),
+                ("FortiGate · Central NAT", "10.10.8.5", "198.51.100.40", ""),
+                ("Inter-VDOM · LAN → DMZ", "198.18.1.5", "198.18.2.10", ""),
             ]
         )
         for label, src, dst, sport in scenarios:
@@ -89,13 +92,21 @@ if __name__ == "__main__":
     out = ROOT / "site/demo"
     out.mkdir(exist_ok=True)
     src = ROOT / "static"
-    for filename in ("app.js", "style.css"):
+    for filename in (
+        "app.js",
+        "map.js",
+        "icons.js",
+        "overview.js",
+        "trace.js",
+        "style.css",
+    ):
         shutil.copyfile(src / filename, out / filename)
     page = (src / "index.html").read_text(encoding="utf-8")
     page = page.replace('href="/style.css"', 'href="style.css"').replace(
         '<script defer src="/app.js">',
         '<script defer src="preview.js"></script><script defer src="app.js">',
     )
+    page = page.replace('defer src="/', 'defer src="')
     (out / "index.html").write_text(page, encoding="utf-8")
     data = encode(snapshot())
     (out / "preview.js").write_text(

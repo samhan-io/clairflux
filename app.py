@@ -306,7 +306,9 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             if kind == "json":
                 # Refuser tout critère supplémentaire plutôt que l’ignorer silencieusement.
                 for row in parsed:
-                    if not isinstance(row, dict) or set(row) != set(engine.FIELDS):
+                    if not isinstance(row, dict) or set(row) - {"origin"} != set(
+                        engine.FIELDS
+                    ):
                         raise ValueError(
                             "Le JSON doit reprendre exactement les champs de l’export."
                         )
@@ -419,7 +421,16 @@ def create_app(filename, origin, demo=False):
     @app.get("/")
     @app.get("/<filename>")
     def static_file(filename="index.html"):
-        if filename not in ("index.html", "style.css", "app.js", "targets.json"):
+        if filename not in (
+            "index.html",
+            "style.css",
+            "app.js",
+            "icons.js",
+            "overview.js",
+            "trace.js",
+            "map.js",
+            "targets.json",
+        ):
             return "", 404
         return send_from_directory(ROOT / "static", filename)
 

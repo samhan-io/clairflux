@@ -4,15 +4,19 @@ Un projet de **Thomas SAUTIER [@Samhan](https://github.com/samhan-io)**.
 
 Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4 ou IPv6 entre commutateurs L3, routeurs, pare-feu et répartiteurs et faire relire une modification avant de l’accepter dans l’inventaire. ClairFlux s’installe sur un poste ou sur un serveur de l’équipe réseau.
 
-**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Compatibilité par technologie](docs/compatibilite.md) · [Laboratoires](docs/lab.md) · [Changements](docs/changements.md) · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route](FEUILLE-DE-ROUTE.md) · [Nouveautés](NOUVEAUTES.md)
+**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Compatibilité par technologie](docs/compatibilite.md) · [Contextes réseau](docs/contextes.md) · [Laboratoires](docs/lab.md) · [Changements](docs/changements.md) · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route](FEUILLE-DE-ROUTE.md) · [Nouveautés](NOUVEAUTES.md)
 
 [![Tests](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml/badge.svg)](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml) [![Licence GPLv3](https://img.shields.io/badge/licence-GPLv3-007b70)](LICENSE)
 
-> **Bêta 0.3.0.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+> **Bêta 0.3.1.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
 *English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 
 ![Tableau de bord de démonstration](site/dashboard.png)
+
+[**Explorer la carte interactive**](https://samhan-io.github.io/clairflux/demo/#carte) · [Lire les chemins et les blocages](ROUTING.md)
+
+[![Chemin simulé entre Paris et Nantes avec SNAT et DNAT](site/chemin.png)](https://samhan-io.github.io/clairflux/demo/#carte)
 
 ## Où en est le projet ?
 

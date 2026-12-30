@@ -72,10 +72,17 @@ class CheckPointTests(unittest.TestCase):
             {"type": "access-section", "rulebase": second["rulebase"]}
         ]
         second["objects-dictionary"][3].update(uid="drop", name="Drop")
-        second["rulebase"][0]["rulebase"][0]["action"] = "drop"
+        second["rulebase"][0]["rulebase"][0].update(action="drop", name="Refus")
         client = Client(page(1, 2), second)
         rows = fetch(client, {"layer": "Network", "page_size": 1, "domain": "Lab"})
         self.assertEqual([r["action"] for r in rows], ["allow", "deny"])
+        self.assertEqual(
+            [r["origin"] for r in rows],
+            [
+                {"vendor": "Check Point", "number": "1", "ref": "r1"},
+                {"vendor": "Check Point", "number": "2", "ref": "r2"},
+            ],
+        )
         self.assertEqual(rows[0]["src"], "192.0.2.1/32")
         self.assertEqual(rows[0]["port"], "443")
         self.assertEqual(
@@ -136,6 +143,10 @@ class CheckPointTests(unittest.TestCase):
         self.assertEqual(rows[0]["src"], "192.0.2.4/31")
         self.assertEqual(rows[0]["proto"], "udp")
         self.assertEqual(rows[-1]["id"], "r1#6")
+        self.assertEqual(
+            [r["origin"] for r in rows],
+            [{"vendor": "Check Point", "number": "1", "ref": "r1"}] * 6,
+        )
 
     def test_reject(self):
         for change in (

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Parcours Chromium. Lancer depuis la racine après avoir généré la démo."""
 
+import json
 import secrets
 import sys
 from contextlib import closing, contextmanager
@@ -35,17 +36,87 @@ def navigate(page, name):
 
 def explore(page):
     navigate(page, "Cartographie")
+    page.locator("#map-canvas[data-status=delivered]").wait_for()
+    scene = page.locator("#map-view")
+    assert (
+        "PAR-SNAT-001" in scene.text_content()
+        and "NTE-DNAT-001" in scene.text_content()
+    )
+    navigate(page, "Topologie")
+    assert scene.locator(".traversed").count() == 2
+    page.locator("[data-map-type=policy]").check()
+    page.locator("[data-map-type=nat]").check()
+    assert scene.locator(".map-node").count() >= 68
+    assert scene.locator(".edge").count() >= 86
+    page.locator("[data-map-type=policy]").uncheck()
+    page.locator("[data-map-type=nat]").uncheck()
+    navigate(page, "Recentrer")
     page.locator(".device-node").first.click()
     assert "sélectionné" in page.locator("#map-selection").inner_text()
     navigate(page, "Tracer le chemin")
-    page.locator("#trace-result").get_by_text("Statut : delivered").wait_for()
+    page.locator("#map-canvas[data-status=delivered] .path-node").first.wait_for()
     for index, status in enumerate(
-        ["delivered", "delivered", "unknown_binding", "delivered", "unknown_filter"], 1
+        [
+            "delivered",
+            "delivered",
+            "unknown_binding",
+            "delivered",
+            "unknown_filter",
+            "denied",
+        ],
+        1,
     ):
         page.locator("select[name=scenario]").select_option(index=index)
         navigate(page, "Tracer le chemin")
-        page.locator("#trace-result").get_by_text("Statut : " + status).wait_for()
+        page.locator(f"#map-canvas[data-status={status}] .path-node").first.wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert "LYS-010" in scene.text_content()
+    assert scene.locator("[stroke-dasharray]").count()
+    page.locator("#map-search").fill("FW-LYS-01")
+    page.locator("#map-search").press("Enter")
+    page.locator("#map-inspect").get_by_text(
+        "Identifiant local · LYS-010", exact=False
+    ).wait_for()
+    navigate(page, "Fermer les détails")
+    before = scene.get_attribute("transform")
+    navigate(page, "Zoom avant")
+    assert before != scene.get_attribute("transform")
+    navigate(page, "Recentrer")
+    area = page.locator("#map-canvas").bounding_box()
+    before = scene.get_attribute("transform")
+    page.mouse.move(area["x"] + 50, area["y"] + 110)
+    page.mouse.down()
+    page.mouse.move(area["x"] + 90, area["y"] + 120, steps=4)
+    page.mouse.up()
+    assert before != scene.get_attribute("transform")
+    navigate(page, "Agrandir ou réduire la carte")
+    assert page.locator("#map-shell.expanded").count() == 1
+    navigate(page, "Agrandir ou réduire la carte")
+    with page.expect_download() as exported:
+        navigate(page, "Exporter le chemin")
+    assert (
+        json.loads(exported.value.path().read_text(encoding="utf-8"))["result"][
+            "status"
+        ]
+        == "denied"
+    )
+    page.locator("select[name=scenario]").select_option(index=7)
+    navigate(page, "Tracer le chemin")
+    page.locator("#map-canvas[data-status=delivered]").wait_for()
+    page.locator("#walk").check()
+    walk = scene.text_content()
+    assert (
+        walk.index("1 · DNAT")
+        < walk.index("2 · Route")
+        < walk.index("3 · Policy ID 731")
+        < walk.index("4 · SNAT")
+    ), walk
+    page.locator("select[name=scenario]").select_option(index=8)
+    navigate(page, "Tracer le chemin")
+    page.locator("#map-canvas[data-status=denied]").wait_for()
+    assert (
+        "lan-dmz0" in scene.text_content() and "Policy ID 412" in scene.text_content()
+    )
     navigate(page, "Conformité")
     with page.expect_download() as download:
         page.locator("#report-download").click()

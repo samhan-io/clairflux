@@ -133,6 +133,9 @@ def _rule(device, slot, position, line, options):
     check(port != "any" or row.get("dstport", "any").lower() == "any")
     proto = row["ipproto"].lower()
     check(proto != "any" or port == "any")
+    origin = {"vendor": "Stormshield"}
+    if row.get("rulename"):
+        origin["ref"] = row["rulename"]
     return {
         "device": device,
         "id": f"{slot}-{position}",
@@ -146,6 +149,7 @@ def _rule(device, slot, position, line, options):
             row["loglevel"]
         ],
         "owner": "",
+        "origin": origin,
     }
 
 

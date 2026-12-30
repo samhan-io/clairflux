@@ -53,7 +53,8 @@ def _nat_row(row, index):
     required = {"id", "device", "type", "translated_ip"}
     _object(
         row,
-        required | {"src", "dst", "proto", "port", "translated_port", "src_port"},
+        required
+        | {"src", "dst", "proto", "port", "translated_port", "src_port", "origin"},
         required,
         name,
     )
@@ -72,6 +73,7 @@ def _nat_row(row, index):
             engine._flow_address(row["translated_ip"], f"{name}.translated_ip")
         ),
     }
+    normalized.update(engine.origin_fields(row))
     family = ip_address(normalized["translated_ip"]).version
     for side in ("src", "dst"):
         if family == 6 and row.get(side, "any") == "any":
@@ -102,10 +104,21 @@ def _profiles(raw, devices, policy):
     if not isinstance(raw, dict) or raw.keys() - devices:
         raise ValueError("Équipement de profil inconnu.")
     profiles = {}
+    contexts = set()
     for device, node in raw.items():
         _object(
             node,
-            {"kind", "filter", "label", "technology", "version", "model"},
+            {
+                "kind",
+                "filter",
+                "label",
+                "technology",
+                "version",
+                "model",
+                "pipeline",
+                "vdom",
+                "chassis",
+            },
             {"kind"},
             "profile",
         )
@@ -133,6 +146,27 @@ def _profiles(raw, devices, policy):
                 "Des règles existent sur un équipement déclaré sans filtrage."
             )
         profiles[device] = {"kind": kind, "filter": mode}
+        if "chassis" in node or "vdom" in node:
+            if node.get("technology") != "fortinet-fortigate" or kind != "firewall":
+                raise ValueError("Un VDOM exige un profil FortiGate.")
+            chassis = engine._label(node.get("chassis"), "chassis")
+            vdom = engine._label(node.get("vdom"), "vdom")
+            key = (chassis, vdom)
+            if key in contexts:
+                raise ValueError("VDOM dupliqué sur le même châssis.")
+            contexts.add(key)
+            profiles[device].update(chassis=chassis, vdom=vdom)
+        if "pipeline" in node:
+            if (
+                node["pipeline"] != "fortigate_central_nat"
+                or kind != "firewall"
+                or node.get("technology") != "fortinet-fortigate"
+                or mode != "rules"
+            ):
+                raise ValueError(
+                    "Central NAT exige un profil FortiGate avec filtrage par règles."
+                )
+            profiles[device]["pipeline"] = node["pipeline"]
         if "technology" in node:
             key = engine._label(node["technology"], "technology")
             if key not in TARGETS:
@@ -221,13 +255,13 @@ def _normalize(topology, policy):
         )
 
     routes = []
-    seen_routes = set()
+    seen_routes = {}
     for index, row in enumerate(
         _rows(topology.get("routes", []), MAX_ROUTES, "routes")
     ):
         name = f"routes[{index}]"
         fields = {"device", "prefix", "next_hop"}
-        _object(row, fields | {"protocol", "observed_at"}, fields, name)
+        _object(row, fields | {"protocol", "observed_at", "vdom_link"}, fields, name)
         device = engine._label(row["device"], f"{name}.device")
         prefix = str(engine._network(row["prefix"], f"{name}.prefix"))
         next_hop = row["next_hop"]
@@ -238,10 +272,12 @@ def _normalize(topology, policy):
                 f"{name} référence un équipement absent de devices et de la politique."
             )
         info = {}
+        if "vdom_link" in row:
+            info["vdom_link"] = engine._label(row["vdom_link"], "vdom_link")
         if "protocol" in row:
             protocol = engine._choice(
                 row["protocol"],
-                ("connected", "static", "bgp", "ospf", "isis"),
+                ("connected", "static", "bgp", "ospf", "isis", "vdom_transit"),
                 "protocol",
             )
             info["protocol"] = protocol
@@ -261,7 +297,9 @@ def _normalize(topology, policy):
             routes.append(
                 {"device": device, "prefix": prefix, "next_hop": next_hop, **info}
             )
-            seen_routes.add(key)
+            seen_routes[key] = info.get("vdom_link")
+        elif seen_routes[key] != info.get("vdom_link"):
+            raise ValueError("Liens VDOM différents pour une même route.")
 
     nat = []
     seen_nat = set()
@@ -279,6 +317,24 @@ def _normalize(topology, policy):
         nat.append(entry)
         seen_nat.add(key)
     profiles = _profiles(topology.get("profiles", {}), devices, policy)
+    # Chaque contexte possède sa propre table et son propre espace de règles.
+    bindings = {}
+    for route in routes:
+        device = route["device"]
+        peer = route["next_hop"]
+        src = profiles.get(device, {})
+        dst = profiles.get(peer, {})
+        same = bool(src.get("chassis") and src["chassis"] == dst.get("chassis"))
+        if route.get("protocol") == "vdom_transit" and "vdom_link" not in route:
+            raise ValueError("Préfixe de transit sans lien inter-VDOM.")
+        if "vdom_link" in route:
+            if not same or device == peer:
+                raise ValueError("Lien inter-VDOM hors châssis ou sans pair.")
+            binding = (device, route["vdom_link"])
+            if bindings.setdefault(binding, peer) != peer:
+                raise ValueError("Lien inter-VDOM ambigu.")
+        elif same and peer != device:
+            raise ValueError("Nom du lien inter-VDOM obligatoire.")
     virtuals = _virtuals(topology.get("virtuals", []), profiles)
     if any(
         n["type"] == "dnat"
@@ -543,6 +599,11 @@ def _translate(entries, flow, hop, kind):
         {
             "id": ids[0],
             "ids": ids,
+            "origins": {
+                e.row["id"]: e.row["origin"]
+                for e in entries
+                if e.row["id"] in ids and "origin" in e.row
+            },
             "type": matched_type,
             "before": flow.as_json(),
             "after": output.as_json(),
@@ -625,6 +686,30 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             "flow": flow.as_json(),
         }
 
+    def lookup_route():
+        # Utilise le flux courant après traduction de destination ou sélection du membre.
+        hop["steps"].append("route")
+        routes = _matching_routes(route_index.get(device, ()), flow.dst)
+        if not routes:
+            return result(
+                "no_route", f"Aucune route déclarée vers {flow.dst} sur {device}."
+            )
+        if len(routes) > 1:
+            hop["candidates"] = routes
+            return result(
+                "ambiguous_route",
+                f"Plusieurs prochains sauts correspondent sur {device}.",
+            )
+        (route,) = routes
+        hop["route"] = route
+        if route.get("protocol") == "vdom_transit":
+            return result(
+                "unknown_transit",
+                "La cible appartient au lien inter-VDOM. Livraison non vérifiable.",
+            )
+
+        return None
+
     for _ in range(MAX_HOPS):
         state = (device, flow)
         if state in seen:
@@ -637,6 +722,7 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             "policy": None,
             "route": None,
             "nat": [],
+            "steps": [],
         }
         profile = topology["profiles"].get(
             device, {"kind": "firewall", "filter": "rules"}
@@ -649,6 +735,7 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                 f"Filtrage non renseigné sur {device}. Précisez le profil de cet équipement.",
             )
 
+        hop["steps"].append("dnat")
         translated = _translate(nat_index.get((device, "dnat"), ()), flow, hop, "dnat")
         if translated is None:
             if hop.get("missing_binding"):
@@ -661,7 +748,13 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                 f"Plusieurs traductions DNAT correspondent sur {device}.",
             )
         flow = translated
+        central = profile.get("pipeline") == "fortigate_central_nat"
+        if central:
+            failure = lookup_route()
+            if failure:
+                return failure
         if profile["filter"] == "rules":
+            hop["steps"].append("policy")
             decision = next(
                 (
                     row
@@ -675,13 +768,14 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                 return result(
                     "denied", f"Le filtrage par défaut refuse le flux sur {device}."
                 )
-            hop["policy"] = {"action": decision["action"], "id": decision["id"]}
+            hop["policy"] = engine.decision_for(decision)
             if decision["action"] == "deny":
                 return result(
                     "denied", f"La règle {decision['id']} refuse le flux sur {device}."
                 )
 
         if profile["kind"] in ("bigip", "load_balancer"):
+            hop["steps"].append("vip")
             vip = next(
                 (
                     v
@@ -714,20 +808,13 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             hop["virtual"]["member"] = member
             hop["output"] = flow.as_json()
 
-        routes = _matching_routes(route_index.get(device, ()), flow.dst)
-        if not routes:
-            return result(
-                "no_route", f"Aucune route déclarée vers {flow.dst} sur {device}."
-            )
-        if len(routes) > 1:
-            hop["candidates"] = routes
-            return result(
-                "ambiguous_route",
-                f"Plusieurs prochains sauts correspondent sur {device}.",
-            )
-        (route,) = routes
-        hop["route"] = route
+        if not central:
+            failure = lookup_route()
+            if failure:
+                return failure
+        route = hop["route"]
 
+        hop["steps"].append("snat")
         # Une adresse automap dépend notamment de l’interface de sortie.
         if profile["kind"] in ("bigip", "load_balancer") and "snat" in vip:
             pool = vip["snat"]
@@ -764,6 +851,9 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                 "delivered",
                 f"Le réseau déclaré directement connecté est atteint sur {device}.",
             )
+        if "vdom_link" in route:
+            hop["steps"].append("vdom_link")
+            hop["peer_vdom"] = topology["profiles"][route["next_hop"]]["vdom"]
         device = route["next_hop"]
 
     return result(

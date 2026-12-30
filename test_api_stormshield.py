@@ -59,16 +59,23 @@ class TestSNS(unittest.TestCase):
     def test_protocol(self):
         session = Session(
             policy(
-                RULE,
-                RULE.replace("action=pass", "action=block").replace(
-                    "state=on", "state=off"
-                ),
+                RULE.replace("comment=", "rulename=FW-HTTPS comment="),
+                RULE.replace("action=pass", "action=block")
+                .replace("state=on", "state=off")
+                .replace("comment=", "rulename=FW-DENY comment="),
             )
         )
         rules = fetch(session, {})
         self.assertEqual(
             [(r["id"], r["action"], r["enabled"]) for r in rules],
             [("10-1", "allow", True), ("10-2", "deny", False)],
+        )
+        self.assertEqual(
+            [r["origin"] for r in rules],
+            [
+                {"vendor": "Stormshield", "ref": "FW-HTTPS"},
+                {"vendor": "Stormshield", "ref": "FW-DENY"},
+            ],
         )
         self.assertEqual(
             [x[0] for x in session.calls], ["POST", "POST", "GET", "GET", "GET", "GET"]
@@ -97,6 +104,7 @@ class TestSNS(unittest.TestCase):
             {"networks": {"LAN": "192.0.2.0/24"}, "services": {"web": "443-444"}},
         )[0]
         self.assertEqual((rule["src"], rule["port"]), ("192.0.2.0/24", "443-444"))
+        self.assertEqual(rule["origin"], {"vendor": "Stormshield"})
 
     def test_ipv6(self):
         data = policy(

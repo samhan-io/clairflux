@@ -130,6 +130,13 @@ class FortiGateTests(unittest.TestCase):
             [(r["id"], r["action"], r["enabled"], r["log"]) for r in rules],
             [("25", "deny", True, True), ("3", "allow", False, False)],
         )
+        self.assertEqual(
+            [r["origin"] for r in rules],
+            [
+                {"vendor": "FortiGate", "number": "25"},
+                {"vendor": "FortiGate", "number": "3"},
+            ],
+        )
         self.assertTrue(all(r["src"] == r["dst"] == "any" for r in rules))
         self.assertFalse(
             any("address6" in path for _, path, _, _ in self.client.requests)
@@ -141,6 +148,7 @@ class FortiGateTests(unittest.TestCase):
             [
                 policy(
                     18,
+                    name="Accès Web",
                     srcaddr=refs("local"),
                     dstaddr6=refs("v6net"),
                     srcaddr6=refs("localv6"),
@@ -170,6 +178,10 @@ class FortiGateTests(unittest.TestCase):
         rules = fetch(self.client, {})
         self.assertEqual(
             [r["id"] for r in rules], [*(f"18:{i}" for i in range(1, 13)), "1"]
+        )
+        self.assertEqual(
+            [r["origin"] for r in rules[:-1]],
+            [{"vendor": "FortiGate", "number": "18", "ref": "Accès Web"}] * 12,
         )
         self.assertEqual(
             {(r["src"], r["dst"]) for r in rules[:-1]},

@@ -1,0 +1,128 @@
+{
+  "build_demo.py": {
+    "license": "GPL-3.0-only",
+    "origin": "Générateur de la démonstration sur données fictives",
+    "reviewed": "2026-12-30",
+    "sha256": "b1bb164b8d589fba38abc0ca6e551a752ff98e03e861263a6d0a5f164f8ac643"
+  },
+  "docs/jauges/1.svg": {
+    "license": "GPL-3.0-only",
+    "origin": "Indicateur de progression du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "c3e2727faa67824071ecc665e634f818abd35a5a0d28f463835a7e08bd73d6e5"
+  },
+  "docs/jauges/2.svg": {
+    "license": "GPL-3.0-only",
+    "origin": "Indicateur de progression du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "a28246dc73241bd4493d0213e2b82ff84364b67e0ccdc22db269a9ccfd91f9be"
+  },
+  "docs/jauges/3.svg": {
+    "license": "GPL-3.0-only",
+    "origin": "Indicateur de progression du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "e47773c507dcb928890da75be2e4806c652157519c83d0225a39660cc1cb922d"
+  },
+  "docs/jauges/4.svg": {
+    "license": "GPL-3.0-only",
+    "origin": "Indicateur de progression du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "1d0c5f327fa0e5c8c16b871796c9e1c74ed1ae6460dab03c2d5099e2229cc457"
+  },
+  "docs/jauges/5.svg": {
+    "license": "GPL-3.0-only",
+    "origin": "Indicateur de progression du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "470fd98f6e04715ea2dbfd30ce9e6e4d5da99feee3459fb0d7af2b2f9aac6841"
+  },
+  "site/chemin.png": {
+    "license": "GPL-3.0-only",
+    "origin": "Capture Chromium de la carte ClairFlux sur données fictives",
+    "reviewed": "2026-12-30",
+    "sha256": "583e7f3e3ad3423397595259e6c6dc0aeee1f39e5e9206a91a67b0d8b56e58dc"
+  },
+  "site/dashboard.png": {
+    "license": "GPL-3.0-only",
+    "origin": "Capture Chromium du tableau de bord de démonstration local",
+    "reviewed": "2026-12-30",
+    "sha256": "6917d115e5aa43e52b18c7febed1c05399bc740dd4a65dc458341af13467b383"
+  },
+  "site/index.html": {
+    "license": "GPL-3.0-only",
+    "origin": "Page de présentation de ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "a96ba819c139f75da1bff2dc27d457a5aad4fb5398efea6ac5b4add0fa4729dd"
+  },
+  "site/manuel/index.html": {
+    "license": "GPL-3.0-only",
+    "origin": "Manuel du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "b84d6c14cdd52034513ca816761eab4701b982317877af18b928413dc4e9c05b"
+  },
+  "site/style.css": {
+    "license": "GPL-3.0-only",
+    "origin": "Styles du site ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "0f013d300e45bc428d19ffa0192b6746451868394722f00f5e88591c692c6628"
+  },
+  "static/app.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Interface de gestion ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "036ced6558afa4de2f95b72f773cc7468cdeced423b930e7e86f15eb6e4bb2e1"
+  },
+  "static/icons.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Pictogrammes vectoriels dessinés pour la carte ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "b639f5e0a081c870daf560f82e7a7d41b0f38b0d435c7dc0c6b531f64ed43a4b"
+  },
+  "static/index.html": {
+    "license": "GPL-3.0-only",
+    "origin": "Structure de l’application ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "47f5cab51e2496929252674cb779982025902101ce26a50612af7794c16e93b3"
+  },
+  "static/map.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Interactions de la carte ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "ffdf85fa7a24910b565b06322c477babc3952f169de20f1cff503f56923157b3"
+  },
+  "static/overview.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Disposition de la topologie ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "f0d4cc18f7f04f5c426dcb3faa1d851c9dd8a0df441ecdb2040f2ea0652376a7"
+  },
+  "static/style.css": {
+    "license": "GPL-3.0-only",
+    "origin": "Styles de l’application et de sa carte",
+    "reviewed": "2026-12-30",
+    "sha256": "3a893c3ff5014ace056eca245db733a74c7f59a022c3b38cb30ae70f30a86134"
+  },
+  "static/targets.json": {
+    "license": "GPL-3.0-only",
+    "origin": "Catalogue normalisé de cibles de compatibilité fourni au projet",
+    "reviewed": "2026-12-30",
+    "sha256": "89e3786ac6dae450f761f9990325a1e8aa4252ed75e44c542ba803df2fdd0756"
+  },
+  "static/trace.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Cartes de parcours et étapes du moteur ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "7d0cd3bca0c6d8a09b44a814e42d144e82e1b8c867b70756d480bd708107c5e1"
+  },
+  "tools/catalog.html": {
+    "license": "GPL-3.0-only",
+    "origin": "Gabarit du catalogue de compatibilité ClairFlux",
+    "reviewed": "2026-12-30",
+    "sha256": "0f7e774b760cd753188dc1bb4bff723658c495784dd0d418e588013e22fdfcec"
+  },
+  "tools/catalog.py": {
+    "license": "GPL-3.0-only",
+    "origin": "Générateur des fiches de compatibilité du projet",
+    "reviewed": "2026-12-30",
+    "sha256": "eaf0f4c2330a44646cbecc560595fea8ff65f9d6cb4dbcdce44c65569ac39988"
+  }
+}

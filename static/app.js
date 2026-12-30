@@ -153,6 +153,7 @@ async function refresh(i = page) {
   show(i);
 }
 function loginView() {
+  document.body.classList.remove("mapping");
   state = null;
   $("nav").replaceChildren();
   $("h1").textContent = "Connexion";
@@ -170,11 +171,12 @@ function loginView() {
   };
 }
 function show(i) {
+  document.body.classList.toggle("mapping", i === 6);
   page = i;
   $("nav").innerHTML = names
     .map(
       (n, k) =>
-        `<button data-page="${k}" class="${i === k ? "active" : ""}">${icon(k)}${n}</button>`,
+        `<button data-page="${k}" aria-label="${n}" title="${n}" class="${i === k ? "active" : ""}">${icon(k)}${n}</button>`,
     )
     .join("");
   $("h1").textContent = names[i];
@@ -281,7 +283,7 @@ function list(isAlert) {
               : x.enabled
                 ? "Actives"
                 : "Désactivées")) &&
-        [...Object.values(x), titles[x.code]]
+        [...Object.values(x), ...Object.values(x.origin || {}), titles[x.code]]
           .join(" ")
           .toLowerCase()
           .includes(q),
@@ -300,7 +302,7 @@ function list(isAlert) {
           ],
           rows.map((r) => [
             esc(r.device),
-            esc(r.id),
+            esc(r.origin ? ruleReference(r) : r.id),
             esc(r.src),
             esc(r.dst),
             esc(r.proto.toUpperCase() + " / " + r.port),
@@ -390,8 +392,8 @@ function simulation() {
         ? chip("Autorisé", "good")
         : chip("Refusé", "high")) +
       (r.id
-        ? " &nbsp; Règle " +
-          esc(r.id) +
+        ? " &nbsp; " +
+          esc(ruleReference(r)) +
           " " +
           detailButton({ ...r, device: data.device })
         : " &nbsp; Refus implicite");
@@ -404,7 +406,7 @@ function simulation() {
               ? chip("Autorisé", "good")
               : chip("Refusé", "high")) +
             " " +
-            esc(after.id || "Refus implicite")) +
+            esc(ruleReference(after))) +
         "</p>";
   };
 }
@@ -514,9 +516,33 @@ function mapping() {
   const nodes = graph.nodes || [],
     edges = graph.edges || [],
     warnings = graph.warnings || [];
-  content.innerHTML = `<section><div class="line"><h2>Cartographie réseau</h2>${canPropose() ? '<button id="edit-topology">Proposer une topologie</button>' : ""}</div>
-  <p class="section-copy">Équipements, réseaux et liens issus de la politique et de la topologie active.</p>
-  <button id="save-topo" class="link">Exporter la topologie JSON</button><div id="network-map"></div>
+  content.innerHTML = `<section id="map-shell">
+<div id="map-query">
+<form id="trace-form">
+<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label></div>
+<div class="flow-band">
+<label>IP source<input name="src" required value="10.10.1.5" autocomplete="off"></label>
+<label>Port source<input name="src_port" type="number" min="1" max="65535" placeholder="Optionnel"></label>
+<span class="flow-arrow" aria-hidden="true">→</span>
+<label>IP cible<input name="dst" required value="10.20.0.10" autocomplete="off"></label>
+<label>Port cible<input name="port" type="number" min="1" max="65535" required value="443"></label>
+<label>Protocole<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
+<button class="primary">Tracer le chemin</button></div></form></div>
+<div id="map-stage"><div class="map-bar">
+<div class="switcher"><button id="map-overview">Topologie</button><button id="map-path">Chemin</button></div>
+<div class="map-top"><span id="map-summary"></span><label id="walk-toggle"><input type="checkbox" id="walk"> Étapes internes</label><div id="map-layers"><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat"> NAT et VIP</label><label><input type="checkbox" data-map-type="policy"> Politiques</label></div>
+<div id="path-tabs" class="switcher" hidden><button data-view="current" id="path-active">Active</button><button data-view="future" id="path-future">Demande</button></div></div>
+<div class="lookup"><input type="search" id="map-search" aria-label="Rechercher sur la carte" placeholder="Rechercher sur la carte…"><output id="map-count"></output></div>
+<button id="map-expand" aria-label="Agrandir ou réduire la carte" title="Agrandir"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5"/></svg></button></div>
+<div class="map-plane">
+<svg id="map-canvas" tabindex="0" role="group" aria-label="Carte interactive du réseau"><g id="map-view"></g></svg>
+<div id="map-inspect" hidden></div>
+<div class="map-controls"><button id="map-zoom-out" aria-label="Zoom arrière">−</button><span id="map-percent"></span><button id="map-zoom-in" aria-label="Zoom avant">+</button><button id="map-fit">Recentrer</button></div>
+</div><div class="map-bottom"><span id="map-selection" aria-live="polite"></span><button id="map-export" class="link">${icon(9)} Exporter le chemin</button></div></div>
+</section>
+<section id="map-detail" hidden><details><summary>Détails du chemin et des traductions</summary><div id="trace-result"></div></details></section>
+<section><div class="line"><h2>Inventaire réseau</h2>${canPropose() ? '<button id="edit-topology">Proposer une topologie</button>' : ""}</div>
+<button id="save-topo" class="link">Exporter la topologie JSON</button>
   <details class="section-copy"><summary>Consulter les équipements et les liaisons</summary>${table(
     ["Élément", "Type", "Technologie et version", "Règles"],
     nodes.map((n) => [
@@ -546,29 +572,31 @@ function mapping() {
     ]),
   )}
   </details>${warnings.length ? `<div class="section-copy"><h2>Points à vérifier</h2>${warnings.map((w) => `<p>${esc(w.device || "")} · ${esc(w.message)}</p>`).join("")}</div>` : ""}</section>
-  <section><div class="line"><h2>Suivre un chemin et ses NAT</h2></div><form id="trace-form"><label>Équipement de départ<select name="device"><option value="">Automatique · réseau du poste</option>${opts(devices)}</select></label><div class="pair">${field("src", "IP du poste source", "10.10.1.5")}${field("dst", "IP cible", "10.20.0.10")}<label>Protocole<select name="proto">${opts(["tcp", "udp"])}</select></label>${field("port", "Port cible", "443")}<label>Port source (optionnel)<input name="src_port" type="number" min="1" max="65535" placeholder="Pour PAT ou CGNAT"></label></div><button class="primary">Tracer le chemin</button><div id="trace-result" aria-live="polite"></div></form></section>`;
-  content.prepend($("#trace-form").closest("section"));
+`;
   const formTrace = $("#trace-form"),
     f = formTrace.elements;
   if (!window.preview && pending.length)
     formTrace
-      .querySelector("button")
+      .querySelector("#trace-context")
       .insertAdjacentHTML(
-        "beforebegin",
+        "beforeend",
         `<label>Comparer à une demande<select name="candidate"><option value="">Politique active</option>${pending.map((v) => `<option value="${v.id}">N° ${v.id} · ${esc(v.note)}</option>`).join("")}</select></label>`,
       );
   if (state.demo || window.preview) {
     const scenarios = window.preview?.scenarios || [
-      ["IPv4 · SNAT et DNAT", "10.10.1.5", "10.20.0.10", ""],
+      ["Paris → Nantes · 2 pare-feu", "10.10.1.5", "10.20.0.10", ""],
       ["IPv6 · route BGP", "2001:db8:10::5", "2001:db8:20::10", ""],
       ["CGNAT · liaison connue", "100.64.1.5", "192.0.2.10", "41234"],
       ["CGNAT · port inconnu", "100.64.1.5", "192.0.2.10", ""],
       ["Switch L3 → routeur → BIG-IP", "10.90.0.5", "192.0.2.200", ""],
       ["Transit inconnu", "10.90.0.5", "192.0.2.201", ""],
+      ["Refus HTTPS explicite · Lyon", "10.50.7.7", "10.20.99.2", ""],
+      ["FortiGate · Central NAT", "10.10.8.5", "198.51.100.40", ""],
+      ["Inter-VDOM · LAN → DMZ", "198.18.1.5", "198.18.2.10", ""],
     ];
-    formTrace.insertAdjacentHTML(
+    $("#trace-context").insertAdjacentHTML(
       "afterbegin",
-      `<label>Scénario fictif ${window.preview ? "· résultat précalculé" : ""}<select name="scenario">${opts(scenarios.map((x) => x[0]))}</select></label>`,
+      `<label>${window.preview ? "Démo précalculée" : "Scénario fictif"}<select name="scenario">${opts(scenarios.map((x) => x[0]))}</select></label>`,
     );
     f.scenario.onchange = () => {
       const [, source, target, port] = scenarios[f.scenario.selectedIndex];
@@ -586,169 +614,54 @@ function mapping() {
   }
   $("#save-topo").onclick = () =>
     download(state.topology, "topologie-" + state.current);
-  renderNetworkMap(nodes, edges);
+
   if ($("#edit-topology")) $("#edit-topology").onclick = topologyEditor;
   if (!devices.length) {
     $("#trace-form button").disabled = true;
-    $("#trace-result").textContent =
-      "Aucun équipement disponible. Importez une politique ou proposez une topologie.";
   }
-  $("#trace-form").oninput = () => $("#trace-result").replaceChildren();
-  $("#trace-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const form = e.target,
-      values = Object.fromEntries(new FormData(form));
-    $("#trace-result").replaceChildren();
-    const r = await api("trace", {
-      ...values,
-      candidate: null,
-      base: state.current,
-    });
-    const future = values.candidate
-      ? await api("trace", { ...values, base: state.current })
-      : null;
-    if (
-      !form.isConnected ||
-      JSON.stringify(values) !==
-        JSON.stringify(Object.fromEntries(new FormData(form)))
-    )
-      return;
-    const address = (ip, port) =>
-      (ip.includes(":") ? "[" + ip + "]" : ip) + (port ? ":" + port : "");
-    const flow = (x) =>
-      esc(
-        address(x.src, x.src_port) +
-          " → " +
-          address(x.dst, x.port) +
-          " · " +
-          x.proto.toUpperCase(),
-      );
-    const renderPath = (r) => {
-      const steps = r.hops
-        .map((hop, i) => {
-          const rule = hop.policy,
-            route = hop.route;
-          const verdict = rule
-            ? chip(
-                rule.action === "allow" ? "Autorisé" : "Refusé",
-                rule.action === "allow" ? "good" : "high",
-              )
-            : "";
-          return `<article class="hop"><h3>${i + 1} · ${esc(hop.device)} · ${esc(kinds[hop.profile.kind])} ${verdict}</h3>
+  const address = (ip, port) =>
+    (ip.includes(":") ? "[" + ip + "]" : ip) + (port ? ":" + port : "");
+  const flow = (x) =>
+    esc(
+      address(x.src, x.src_port) +
+        " → " +
+        address(x.dst, x.port) +
+        " · " +
+        x.proto.toUpperCase(),
+    );
+  const renderPath = (r) => {
+    const steps = r.hops
+      .map((hop, i) => {
+        const rule = hop.policy,
+          route = hop.route;
+        const verdict = rule
+          ? chip(
+              rule.action === "allow" ? "Autorisé" : "Refusé",
+              rule.action === "allow" ? "good" : "high",
+            )
+          : "";
+        return `<article class="hop"><h3>${i + 1} · ${esc(hop.device)} · ${esc(kinds[hop.profile.kind])} ${verdict}</h3>
         ${hop.profile.technology ? "<p>" + esc([hop.profile.label || hop.profile.technology, hop.profile.model, hop.profile.version].filter(Boolean).join(" · ")) + "</p>" : ""}
         ${hop.profile.filter === "none" ? "<p>Transit déclaré sans filtrage</p>" : ""}
-        ${hop.virtual ? `<p>VIP · ${esc(hop.virtual.vip)} → ${esc(hop.virtual.pool)} ${hop.virtual.member ? "→ " + esc(address(hop.virtual.member.ip, hop.virtual.member.port)) : ""}</p>` : ""}
-        ${hop.candidates ? `<pre>${esc(JSON.stringify(hop.candidates, null, 2))}</pre>` : ""}
         <p>Entrée · <code>${flow(hop.input)}</code></p>
-        ${rule ? `<p>Règle · ${esc(rule.id || "Refus implicite")}</p>` : ""}
-        ${route ? `<p>Route · ${esc(route.protocol?.toUpperCase() || (route.next_hop ? "STATIQUE" : "CONNECTÉ"))} · ${esc(route.prefix)} → ${esc(route.next_hop || "réseau connecté")} ${esc(route.observed_at || "")}</p>` : ""}
-        ${hop.nat.map((n) => `<p>${esc(n.type.toUpperCase())} · ${esc(n.id)} · <code>${flow(n.after)}</code></p>`).join("")}
+        <p>${esc(walkProfile(hop))} ${hop.profile.vdom ? esc(hop.profile.chassis + " · VDOM " + hop.profile.vdom) : ""}</p>
+        ${packetSteps(hop, true)
+          .map(
+            (step) =>
+              `<p><b>${esc(step.title)}</b> ${step.lines.map(esc).join(" · ")}</p>`,
+          )
+          .join("")}
+        ${rule?.id ? `<p>Identifiant local · ${esc(rule.id)}${rule.origin ? " · " + esc(rule.origin.vendor) : ""}</p>` : ""}
+        ${route?.observed_at ? `<p>Route observée · ${esc(route.observed_at)}</p>` : ""}
+        ${hop.candidates ? `<pre>${esc(JSON.stringify(hop.candidates, null, 2))}</pre>` : ""}
+        <p>Dernier état · <code>${flow(hop.output)}</code></p>
         </article>`;
-        })
-        .join("");
-      return `<h2>${esc(r.message)}</h2><p>Statut : ${esc(r.status)}</p>${steps}
+      })
+      .join("");
+    return `<h2>${esc(r.message)}</h2><p>Statut : ${esc(r.status)}</p>${steps}
     <details><summary>Détails du calcul et chemins possibles</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
-    };
-    $("#trace-result").innerHTML = future
-      ? "<h3>Version active</h3>" +
-        renderPath(r) +
-        "<h3>Proposition</h3>" +
-        renderPath(future)
-      : renderPath(r);
   };
-}
-// La carte borne son rendu ; les tableaux conservent l’inventaire complet.
-function renderNetworkMap(allNodes, allEdges) {
-  const host = $("#network-map");
-  if (!allNodes.length) {
-    host.innerHTML =
-      '<p class="section-copy">Aucun élément à cartographier.</p>';
-    return;
-  }
-  const nodes = allNodes.slice(0, 60);
-  const positions = new Map();
-  const devicesOnMap = nodes.filter((n) => n.type === "device");
-  const networks = nodes.filter((n) => n.type !== "device");
-  const height = Math.max(
-    180,
-    Math.max(devicesOnMap.length, networks.length) * 70 + 50,
-  );
-  devicesOnMap.forEach((n, i) =>
-    positions.set(n.id, { x: 160, y: 45 + i * 70 }),
-  );
-  networks.forEach((n, i) => positions.set(n.id, { x: 640, y: 45 + i * 70 }));
-  const eligible = allEdges.filter(
-    (e) => positions.has(e.source) && positions.has(e.target),
-  );
-  const edges = eligible.slice(0, 160);
-  host.innerHTML = `<div class="map-toolbar"><span>Afficher :</span><label><input type="checkbox" data-map-type="policy" checked> Politiques</label><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat" checked> NAT et VIP</label><button id="map-reset" type="button">Tout afficher</button></div><p class="map-note">Sélectionnez un équipement pour isoler ses liens. ${allNodes.length > nodes.length || eligible.length > edges.length ? `Affichage limité à ${nodes.length} éléments et ${edges.length} liens. Les tableaux ci-dessous restent complets.` : ""}</p><div class="map-scroll"><svg class="network-map" viewBox="0 0 800 ${height}" role="group" aria-label="Carte des équipements et réseaux" style="min-height:${height}px"><g class="map-edges">${edges
-    .map((e, i) => {
-      const a = positions.get(e.source),
-        b = positions.get(e.target),
-        type = ["dnat", "snat", "cgnat", "vip", "pool"].includes(e.type)
-          ? "nat"
-          : e.type;
-      const offset = ((i % 7) - 3) * 9;
-      return `<path data-edge="${i}" data-type="${esc(type)}" class="edge edge-${esc(type)}" d="M ${a.x} ${a.y} Q ${(a.x + b.x) / 2} ${(a.y + b.y) / 2 + offset} ${b.x} ${b.y}" fill="none"><title>${esc(e.type + " : " + e.source + " → " + e.target + " " + (e.label || ""))}</title></path>`;
-    })
-    .join("")}</g>${nodes
-    .map((n, i) => {
-      const pos = positions.get(n.id);
-      return `<g class="map-node ${n.type === "device" ? "device-node" : "network-node"}" data-node="${i}" ${n.type === "device" ? 'role="button" tabindex="0"' : ""} transform="translate(${pos.x} ${pos.y})"><rect x="-125" y="-22" width="250" height="44" rx="8"></rect><text text-anchor="middle" dominant-baseline="central">${esc(String(n.kind ? kinds[n.kind] + " · " + n.label : n.label || n.id).slice(0, 30))}</text><title>${esc(n.label || n.id)}</title></g>`;
-    })
-    .join(
-      "",
-    )}</svg></div><p id="map-selection" class="map-note" aria-live="polite">Tous les liens affichés.</p>`;
-  let selected = null;
-  const update = () => {
-    const enabled = new Set(
-      [...host.querySelectorAll("[data-map-type]:checked")].map(
-        (x) => x.dataset.mapType,
-      ),
-    );
-    host.querySelectorAll("[data-edge]").forEach((line) => {
-      const e = edges[Number(line.dataset.edge)];
-      line.classList.toggle(
-        "map-muted",
-        !enabled.has(line.dataset.type) ||
-          (selected !== null && e.source !== selected && e.target !== selected),
-      );
-    });
-    host
-      .querySelectorAll("[data-node]")
-      .forEach((el) =>
-        el.classList.toggle(
-          "selected",
-          nodes[Number(el.dataset.node)].id === selected,
-        ),
-      );
-    const n = nodes.find((x) => x.id === selected);
-    $("#map-selection").textContent = n
-      ? `Équipement sélectionné : ${n.label || n.id}. Ses liens sont mis en évidence.`
-      : "Tous les liens affichés.";
-  };
-  host
-    .querySelectorAll("[data-map-type]")
-    .forEach((x) => (x.onchange = update));
-  host.querySelectorAll(".device-node").forEach((el) => {
-    const select = () => {
-      const id = nodes[Number(el.dataset.node)].id;
-      selected = selected === id ? null : id;
-      update();
-    };
-    el.onclick = select;
-    el.onkeydown = (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        select();
-      }
-    };
-  });
-  $("#map-reset").onclick = () => {
-    selected = null;
-    host.querySelectorAll("[data-map-type]").forEach((x) => (x.checked = true));
-    update();
-  };
+  mountMap(formTrace, nodes, edges, renderPath);
 }
 function topologyEditor() {
   modal(
@@ -869,7 +782,7 @@ document.onclick = (e) => {
   if (d.rule) {
     const r = state.rules[+d.rule];
     modal(
-      r.device + " / " + r.id,
+      r.device + " / " + ruleReference(r),
       `<p>${esc(r.src)} → ${esc(r.dst)} · ${esc(r.proto + ":" + r.port)}</p>
  <p>${r.action === "allow" ? "Autoriser" : "Refuser"} · ${r.enabled ? "Active" : "Désactivée"} · Journalisation ${r.log ? "active" : "inactive"}</p><p>Responsable · ${esc(r.owner || "Non renseigné")}</p>
  ${state.findings
@@ -918,4 +831,4 @@ $("#logout").onclick = async () => {
   await api("logout");
   await refresh(0);
 };
-refresh();
+refresh(location.hash === "#carte" ? 6 : 0);
