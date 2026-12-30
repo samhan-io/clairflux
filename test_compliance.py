@@ -53,6 +53,25 @@ class ComplianceReportTests(unittest.TestCase):
         self.assertEqual(result["summary"]["rule_count"], 0)
         self.assertEqual(result["findings"], [])
 
+    def test_review_aggregates_inventory_without_addresses(self):
+        report = compliance.report([rule(log=False)])
+        sample = compliance.evidence(
+            report,
+            {"devices": ["edge", "branch"]},
+            [
+                {"id": "edge", "archived": False, "host": "secret.invalid"},
+                {"id": "branch", "archived": True},
+            ],
+            [{"base": 1, "status": "pending"}, {"base": 1, "status": "accepted"}],
+        )
+        by_id = {row["control"]: row["evidence"] for row in sample["controls"]}
+        self.assertEqual(len(by_id), 7)
+        self.assertTrue(by_id["CM-3"].startswith("1 décision"))
+        self.assertIn("1 équipement", by_id["CM-8"])
+        self.assertIn("1 constat", by_id["AU-12"])
+        self.assertNotIn("secret.invalid", json.dumps(sample))
+        self.assertNotIn("review", report)
+
     def test_invalid_policy_is_rejected(self):
         with self.assertRaises(ValueError):
             compliance.report(None)

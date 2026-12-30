@@ -5,8 +5,8 @@ import engine
 
 SCHEMA = "clairflux.audit.v1"
 DISCLAIMER = (
-    "Rapport de revue technique indicatif. Il ne démontre ni conformité ni certification; "
-    "les correspondances NIST sont des pistes de lecture à valider selon le contexte."
+    "Rapport de revue technique indicatif. Il ne démontre ni conformité ni certification. "
+    "Les correspondances NIST sont des pistes de lecture à valider selon le contexte."
 )
 _NIST_URL = "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"
 _CONTROL_TITLES = {
@@ -68,4 +68,83 @@ def report(rules):
         },
         "findings": enriched,
         "disclaimer": DISCLAIMER,
+    }
+
+
+def evidence(report, topology, registry, history):
+    """Sélection de pièces pour la revue. Aucun verdict de conformité.
+
+    Le registre évolue entre deux versions de politique. Ne pas inscrire cette
+    synthèse dans le cache des règles, ni exposer les adresses de gestion.
+    """
+    registered = {item["id"] for item in (registry or []) if not item["archived"]}
+    modeled = set(topology["devices"])
+    reviewed = [
+        v for v in history if v["base"] and v["status"] in ("accepted", "rejected")
+    ]
+    checks = [
+        (
+            "AC-4",
+            "Flux autorisés",
+            "Vérifier sur les équipements les chemins, les traductions et les exceptions approuvées.",
+        ),
+        (
+            "AC-6",
+            "Moindre privilège",
+            "Comparer chaque accès aux besoins métier et à la durée approuvée.",
+        ),
+        (
+            "AU-2",
+            "Événements journalisés",
+            "Établir la liste des événements exigés et vérifier la configuration effective.",
+        ),
+        (
+            "AU-12",
+            "Production des journaux",
+            "Retrouver les événements dans le collecteur et vérifier leur horodatage.",
+        ),
+        (
+            "CM-6",
+            "Paramètres de configuration",
+            "Comparer au référentiel approuvé et documenter les exceptions.",
+        ),
+    ]
+    rows = []
+    for control, title, action in checks:
+        count = sum(
+            control in _CODE_CONTROLS.get(item["code"], ())
+            for item in report["findings"]
+        )
+        rows.append(
+            {
+                "control": control,
+                "title": title,
+                "evidence": f"{count} constat(s) associé(s) sur {report['summary']['rule_count']} règle(s)",
+                "verify": action,
+            }
+        )
+    rows.extend(
+        [
+            {
+                "control": "CM-3",
+                "title": "Changements",
+                "evidence": f"{len(reviewed)} décision(s) enregistrée(s) sur les versions locales",
+                "verify": "Rapprocher tickets, approbations et configurations réellement déployées.",
+            },
+            {
+                "control": "CM-8",
+                "title": "Inventaire",
+                "evidence": f"{len(registered)} fiche(s) active(s), {len(modeled - registered)} équipement(s) modélisé(s) sans fiche active"
+                if registry is not None
+                else "Registre absent de la démonstration",
+                "verify": "Réconcilier l'inventaire avec le parc réel, ses responsables et ses versions.",
+            },
+        ]
+    )
+    return {
+        "scope": "NIST SP 800-53 Rev. 5 · sélection pour revue FISMA à impact élevé",
+        "source": _NIST_URL,
+        "baseline": "https://csrc.nist.gov/pubs/sp/800/53/b/upd1/final",
+        "assessment": "https://csrc.nist.gov/pubs/sp/800/53/a/r5/final",
+        "controls": rows,
     }

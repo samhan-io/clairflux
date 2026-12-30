@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 0.3.6 — Bêta du 30 décembre 2026
+
+- Vue d’ensemble filtrable par site, constructeur et équipement, avec règles à examiner et historique des fiches.
+- Rapport de revue étendu à sept contrôles NIST avec éléments disponibles et vérifications à effectuer.
+- Registre persistant des équipements, gestion des adresses IPv4, IPv6 et DNS, historique des révisions, archivage et restauration.
+- Préremplissage des propositions de topologie depuis le registre et contrôle de la révision pour les collectes.
+- Sélection du transport API ou SSH. Premier profil SSH en lecture pour FortiGate, avec vérification de la clé hôte, du numéro de série et du VDOM.
+
 ## 0.3.5 — Bêta du 30 décembre 2026
 
 - Chaque retour peut afficher les observations de session par membre HA, les refus localisés et les incertitudes de synchronisation.

@@ -3,6 +3,8 @@
 
 Le script [collect.py](../collect.py) lit un fichier ou un dépôt HTTPS explicite fourni par l’exploitant. Le mode --api interroge directement une cible configurée. Consulter les [fiches de compatibilité](compatibilite.md). Le dépôt doit livrer le texte UTF-8 d’un des [quatre profils pris en charge](../VENDORS.md), dans la limite de 2 000 000 octets. Vérifier que le fichier représente la totalité des règles à remplacer pour cet équipement. Un extrait incomplet pourrait proposer la suppression des règles absentes.
 
+[Enregistrer les équipements et les collecter par identifiant](equipements.md) · [Collecte SSH FortiGate](collecte-ssh.md)
+
 ## Préparation
 
 Sur le serveur, avec l’environnement Python du projet, provisionner une fois un compte local dédié, préfixé par svc-, avec un mot de passe aléatoire conservé en lieu sûr. Utiliser le chemin de la base serveur, jamais celui de démonstration.

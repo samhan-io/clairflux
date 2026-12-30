@@ -1,5 +1,7 @@
 # Fortinet FortiGate · fortigate
 
+[Relevé SSH expérimental](collecte-ssh.md) · [Registre des équipements](equipements.md)
+
 [Procédure HTTPS](collecte.md) avec jeton REST Bearer dédié. Fichier d’options pour une vue limitée à un trajet donné :
 
 ~~~json

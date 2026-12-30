@@ -21,6 +21,8 @@ import adapters
 import compliance
 import demo_ha
 import engine
+import equipment
+import equipment_drivers
 import identity
 import inventory
 import return_path
@@ -81,6 +83,8 @@ def init(db, demo_mode=True):
             ),
         )
     identity.init(db)
+    if not demo_mode:
+        equipment.init(db)
     db.commit()
 
 
@@ -173,6 +177,23 @@ class ActiveVersion:
 
 def api(db, route, data, user="demo", role="demo", cache=None):
     """Appliquer une opération locale dans la transaction ouverte par le serveur."""
+    if route in ("equipment", "equipment_history", "save_equipment"):
+        if (
+            role not in identity.ROLES
+            or not db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
+        ):
+            raise PermissionError
+        if route == "save_equipment":
+            if role != "admin":
+                raise PermissionError
+            return equipment.save(db, data, user)
+        if route == "equipment_history":
+            return {"items": equipment.history(db, data["id"])}
+        return {
+            "items": equipment.list_all(db),
+            "catalog": list(routing.TARGETS.values()),
+            "drivers": equipment_drivers.transports(),
+        }
     if route == "propose" and role not in ("demo", "editor", "admin"):
         raise PermissionError
     if route == "decide" and role not in ("demo", "reviewer", "admin"):
@@ -267,17 +288,45 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             if cache
             else (audit_report(rules, current), routing.graph(topology, rules))
         )
+        registry = None
+        if (
+            role in identity.ROLES
+            and db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
+        ):
+            registry = [
+                dict(row)
+                for row in db.execute(
+                    """SELECT e.id,e.site,e.technology,e.revision,e.archived,h.changed_at,h.changed_by
+                   FROM equipment e LEFT JOIN equipment_history h
+                   ON h.device=e.id AND h.revision=e.revision ORDER BY h.changed_at DESC"""
+                )
+            ]
+        versions = [dict(row) for row in history]
+        evidence = compliance.evidence(report, topology, registry, versions)
         return {
+            **(
+                {
+                    "registered": sum(not row["archived"] for row in registry),
+                    "registry": registry,
+                }
+                if registry is not None
+                else {}
+            ),
             "topology": topology,
             "graph": graph,
-            "report": report,
+            "vendors": {key: item["vendor"] for key, item in routing.TARGETS.items()},
+            "report": {
+                **report,
+                "review": evidence,
+                "reviewed_at": datetime.now(UTC).isoformat(),
+            },
             "user": user,
             "role": role,
             "rules": rules,
             "demo": bool(demo),
             "current": current,
             "findings": report["findings"],
-            "history": [dict(row) for row in history],
+            "history": versions,
         }
     if route == "simulate":
         if data["base"] != current:
@@ -527,7 +576,7 @@ def create_app(filename, origin, demo=False):
                 # Le verrou précède la vérification des droits et de la version.
                 db.execute(
                     "BEGIN IMMEDIATE"
-                    if route in ("propose", "decide", "logout")
+                    if route in ("propose", "decide", "logout", "save_equipment")
                     else "BEGIN"
                 )
                 who = ("demo", "demo") if demo else identity.session(db, token)

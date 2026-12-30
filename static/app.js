@@ -225,40 +225,142 @@ function show(i) {
   }
   window.scrollTo(0, 0);
 }
-function dashboard() {
-  const f = state.findings,
-    r = state.rules;
+// Seules les associations explicites par identifiant alimentent les filtres.
+function dashboard(scope = {}) {
+  const registry = new Map((state.registry || []).map((row) => [row.id, row]));
+  const sampleSites =
+    state.demo && state.current === 1
+      ? new Map([
+          ["FW-PAR-01", "Paris"],
+          ["FW-NTE-01", "Nantes"],
+          ["FW-LYS-01", "Lyon"],
+          ["FG-LAN", "Laboratoire"],
+          ["FG-DMZ", "Laboratoire"],
+          ["PA-Users", "Laboratoire"],
+          ["PA-Apps", "Laboratoire"],
+          ["F5-RD0", "Laboratoire"],
+          ["F5-RD10", "Laboratoire"],
+          ["F5-RD20", "Laboratoire"],
+        ])
+      : new Map();
+  const rows = [...new Set([...devices, ...registry.keys()])].map((id) => {
+    const item = registry.get(id);
+    const technology =
+      state.topology.profiles[id]?.technology || item?.technology;
+    return {
+      id,
+      site: item?.site || sampleSites.get(id) || "Non renseigné",
+      vendor: state.vendors[technology] || "Non renseigné",
+    };
+  });
+  const selected = rows.filter((row) =>
+    Object.entries(scope).every(([key, value]) => !value || row[key] === value),
+  );
+  const names = new Set(selected.map((row) => row.id));
+  const active = devices.filter((id) => names.has(id));
+  const f = state.findings.filter((row) => names.has(row.device)),
+    r = state.rules.filter((row) => names.has(row.device));
+  const selector = (key, label, all) =>
+    `<label>${label}<select id="scope-${key}"><option value="">${all}</option>${[
+      ...new Set(rows.map((row) => row[key])),
+    ]
+      .sort()
+      .map(
+        (v) =>
+          `<option value="${esc(v)}" ${scope[key] === v ? "selected" : ""}>${esc(v)}</option>`,
+      )
+      .join("")}</select></label>`;
+  const cleanup = [
+    ["Masquées", f.filter((x) => x.code === "shadowed")],
+    ["Doublons", f.filter((x) => x.code === "duplicate")],
+    ["Désactivées", r.filter((x) => !x.enabled)],
+  ];
+  const metrics = cleanup.map(([, items]) => items.length);
+  const recent = [...registry.values()]
+    .filter((item) => names.has(item.id))
+    .slice(0, 5);
+  const bySite = new Map();
+  for (const item of selected)
+    bySite.set(item.site, (bySite.get(item.site) || 0) + 1);
   const counts = Object.keys(levels).map(
     (l) => f.filter((x) => x.severity === l).length,
   );
   const pct = (n) => (100 * n) / (f.length || 1);
   const max = Math.max(
     1,
-    ...devices.map((d) => r.filter((x) => x.device === d).length),
+    ...active.map((d) => r.filter((x) => x.device === d).length),
   );
-  content.innerHTML = `<div class="metrics">${[
-    [10, "Équipements", devices.length, 1],
+  content.innerHTML = `<section class="scope-bar">${selector("site", "Site", "Tous les sites")}${selector("vendor", "Constructeur", "Tous les constructeurs")}${selector("id", "Équipement", "Tous les équipements")}<button class="link" id="scope-reset">Réinitialiser</button><button class="primary" data-page="6">Suivre un chemin IP →</button></section><div class="metrics">${[
+    state.registered === undefined
+      ? [10, "Équipements", active.length, 1]
+      : [
+          10,
+          "Équipements inscrits",
+          selected.filter(
+            (item) => registry.has(item.id) && !registry.get(item.id).archived,
+          ).length,
+          null,
+        ],
     [1, "Règles actives", r.filter((x) => x.enabled).length, 1],
     [2, "Alertes", f.length, 2],
-    [4, "En attente", pending.length, 4],
+    [4, "Demandes globales", pending.length, 4],
   ]
     .map(
       ([k, n, v, p]) =>
-        `<button data-page="${p}"><span>${icon(k)}</span><div>${n}<strong>${v}</strong></div></button>`,
+        `<button ${p === null ? 'id="registry-open"' : 'data-page="' + p + '"'}><span>${icon(k)}</span><div>${n}<strong>${v}</strong></div></button>`,
     )
     .join("")}</div>
- <div><button class="primary" data-page="6">Suivre un chemin IP →</button></div><div class="split"><section><div class="line"><h2>Gravité des alertes</h2></div>
+ <div class="split"><section><div class="line"><h2>Gravité des alertes</h2></div>
  <div class="chart"><div class="ring" style="background:${f.length ? "conic-gradient(#e75c60 " + pct(counts[0]) + "%, #f2ad45 0 " + pct(counts[0] + counts[1]) + "%, #5291dc 0)" : "#eee"}"><div><strong>${f.length}</strong>alertes</div></div>
  <div class="legend">${Object.entries(levels)
    .map(([k, n], i) => `<div><i class="${k}"></i>${n}<b>${counts[i]}</b></div>`)
    .join("")}</div></div></section>
- <section><div class="line"><h2>Règles par équipement</h2>${btn(1, "Inventaire")}</div><div class="bars">${devices
-   .map((d, i) => {
+ <section><div class="line"><h2>Règles par équipement</h2>${btn(1, "Inventaire")}</div><div class="bars">${active
+   .map((d) => {
      const a = r.filter((x) => x.device === d);
-     return `<button data-device="${i}">${esc(d)}<b>${a.length}</b><div><div style="width:${(100 * a.length) / max}%"></div></div></button>`;
+     return `<button data-device="${devices.indexOf(d)}">${esc(d)}<b>${a.length}</b><div><div style="width:${(100 * a.length) / max}%"></div></div></button>`;
    })
    .join("")}</div></section></div>
+ <div class="split"><section><div class="line"><h2>Règles à examiner</h2></div>
+ <div class="bars cleanup">${cleanup.map(([title, items], i) => `<button data-cleanup="${i}" ${items.length ? "" : "disabled"}>${title}<b>${items.length}</b><div><div style="width:${(100 * items.length) / Math.max(1, ...metrics)}%"></div></div></button>`).join("")}</div></section>
+ <section><div class="line"><h2>${state.demo ? "Équipements par site" : "Dernières fiches modifiées"}</h2></div><div class="revision-feed">${state.demo ? [...bySite].map(([site, n]) => `<button data-site="${esc(site)}">${esc(site)} · <b>${n}</b></button>`).join("") : recent.map((item) => `<button data-card="${esc(item.id)}"><b>${esc(item.id)}</b> · Rév. ${item.revision} ${item.archived ? "· Archivé" : ""}<small>${esc(item.changed_by || "—")} · ${esc(item.changed_at || "—")}</small></button>`).join("") || "Aucune révision de fiche pour cette sélection."}</div></section></div>
+ <section><div class="line"><h2>Versions de politique · tous les sites</h2>${btn(5, "Journal")}</div>${table(
+   ["Version", "Motif", "Auteur", "Création UTC", "État"],
+   state.history
+     .slice(0, 5)
+     .map((v) => [
+       String(v.id),
+       esc(v.note),
+       esc(v.author || "—"),
+       esc(v.created),
+       esc(states[v.status]),
+     ]),
+ )}</section>
  <section><div class="line"><h2>Alertes prioritaires</h2>${btn(2, "Tout voir")}</div>${alerts(f.slice(0, 5))}</section>`;
+  for (const key of ["site", "vendor", "id"])
+    $("#scope-" + key).onchange = (e) =>
+      dashboard({ ...scope, [key]: e.target.value });
+  $("#scope-reset").onclick = () => dashboard();
+  const open = (id = "") => equipmentRegistry(id).catch(error);
+  if ($("#registry-open")) {
+    $("#registry-open strong").id = "registry-count";
+    $("#registry-open").onclick = () => open();
+  }
+  for (const button of content.querySelectorAll("[data-site]"))
+    button.onclick = () => dashboard({ ...scope, site: button.dataset.site });
+  for (const button of content.querySelectorAll("[data-card]"))
+    button.onclick = () => open(button.dataset.card);
+  for (const button of content.querySelectorAll("[data-cleanup]"))
+    button.onclick = () => {
+      const [label, items] = cleanup[+button.dataset.cleanup];
+      modal(
+        label,
+        table(
+          ["Équipement", "Règle", ""],
+          items.map((x) => [esc(x.device), esc(x.id), detailButton(x)]),
+        ),
+      );
+    };
 }
 function alerts(rows) {
   return table(
@@ -521,6 +623,182 @@ async function review(id) {
   );
 }
 
+async function equipmentRegistry(search = "") {
+  const data = await api("equipment", {});
+  const catalog = Array.isArray(data.catalog)
+    ? data.catalog
+    : data.catalog.items || data.catalog.technologies || [];
+  const admin = session.role === "admin";
+  modal(
+    "Équipements",
+    `<p>Registre indépendant des collectes et de la topologie. Les modifications ne déclenchent aucune synchronisation.</p><div class="equipment-tools"><input type="search" id="equipment-search" placeholder="Rechercher un équipement" aria-label="Rechercher un équipement">${admin ? '<button id="equipment-add" type="button">Ajouter</button>' : ""}</div><div id="equipment-list"></div><div id="equipment-form"></div>`,
+  );
+  const products = new Map(
+    catalog.map((t) => [t.id, t.vendor + " · " + t.product]),
+  );
+  $("#equipment-search").value = search;
+  async function updateDashboard() {
+    const snapshot = await api("state");
+    if (!state) return;
+    state.registry = snapshot.registry;
+    if (snapshot.current === state.current) state.report = snapshot.report;
+    state.registered = snapshot.registered;
+    if (page === 0) dashboard();
+  }
+  let items = data.items;
+  function show() {
+    const q = $("#equipment-search").value.trim().toLowerCase();
+    const rows = items.filter((item) =>
+      Object.values(item).some((value) =>
+        String(value).toLowerCase().includes(q),
+      ),
+    );
+
+    $("#equipment-list").innerHTML = rows.length
+      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
+      : "<p>Aucun équipement trouvé.</p>";
+    for (const b of box.querySelectorAll("[data-equipment-edit]"))
+      b.onclick = () => edit(rows[+b.dataset.equipmentEdit]);
+    for (const b of box.querySelectorAll("[data-equipment-history]"))
+      b.onclick = async () => {
+        try {
+          const row = rows[+b.dataset.equipmentHistory];
+          const history = (await api("equipment_history", { id: row.id })).items
+            .slice()
+            .sort((a, b) => b.revision - a.revision);
+          const labels = {
+            technology: "Technologie",
+            transport: "Transport",
+            host: "Hôte",
+            port: "Port",
+            model: "Modèle",
+            release: "Version",
+            site: "Site",
+            context: "Contexte",
+            archived: "Archivage",
+          };
+          const format = (key, value) =>
+            esc(
+              key === "archived"
+                ? value
+                  ? "Archivé"
+                  : "Actif"
+                : key === "transport"
+                  ? value.toUpperCase()
+                  : value || "—",
+            );
+          const fields = [
+            "technology",
+            "transport",
+            "host",
+            "port",
+            "model",
+            "release",
+            "site",
+            "context",
+            "archived",
+          ];
+          $("#equipment-form").innerHTML =
+            `<section id="equipment-history"><h3>Historique · ${esc(row.id)}</h3>${history
+              .map((item, i) => {
+                const prior = history[i + 1];
+                const changed = prior
+                  ? fields.filter((field) => item[field] !== prior[field])
+                  : fields;
+                return `<article data-revision="${item.revision}"><strong>Révision ${item.revision}</strong> · ${esc(item.changed_at)} · ${esc(item.changed_by)}<p>${prior ? "Champs modifiés" : "Création"} · ${changed.map((key) => `<br><b>${labels[key]}</b> · ${prior ? format(key, prior[key]) + " → " : ""}${format(key, item[key])}`).join("") || "Aucun changement"}</p></article>`;
+              })
+              .join("")}</section>`;
+        } catch (e) {
+          error(e);
+        }
+      };
+    for (const b of box.querySelectorAll("[data-equipment-archive]"))
+      b.onclick = async () => {
+        try {
+          const row = rows[+b.dataset.equipmentArchive];
+          const saved = await api("save_equipment", {
+            ...row,
+            archived: !row.archived,
+          });
+          items = items.map((old) => (old.id === saved.id ? saved : old));
+          await updateDashboard();
+          show();
+        } catch (e) {
+          error(e);
+        }
+      };
+  }
+  function edit(row = null) {
+    const value = row || {
+      id: "",
+      technology: catalog[0]?.id || "",
+      transport: "api",
+      host: "",
+      port: 443,
+      model: "",
+      release: "",
+      site: "",
+      context: "",
+      archived: false,
+      revision: 0,
+    };
+    $("#equipment-form").innerHTML =
+      `<form id="equipment-editor"><h3>${row ? "Modifier" : "Ajouter"} un équipement</h3><div class="equipment-fields"><label>Identifiant<input name="id" required value="${esc(value.id)}" ${row ? "readonly" : ""}></label><label>Technologie<select name="technology" required>${catalog.map((item) => `<option value="${esc(item.id)}" ${item.id === value.technology ? "selected" : ""}>${esc(item.vendor + " · " + item.product)}</option>`).join("")}</select></label><label>Transport<select name="transport"><option value="api" ${value.transport === "api" ? "selected" : ""}>API</option><option value="ssh" ${value.transport === "ssh" ? "selected" : ""}>SSH</option></select></label><label>Hôte<input name="host" required value="${esc(value.host)}"></label><label>Port<input type="number" name="port" min="1" max="65535" required value="${value.port}"></label>${[
+        ["model", "Modèle"],
+        ["release", "Version"],
+        ["site", "Site"],
+        ["context", "Contexte"],
+      ]
+        .map(
+          ([name, label]) =>
+            `<label>${label}<input name="${name}" value="${esc(value[name])}"></label>`,
+        )
+        .join(
+          "",
+        )}</div><div class="actions"><button type="button" id="equipment-cancel">Annuler</button><button class="primary">Enregistrer</button></div></form>`;
+    const form = $("#equipment-editor");
+    form.insertAdjacentHTML("beforeend", '<p id="equipment-driver"></p>');
+    const showDriver = () => {
+      const supported = (
+        data.drivers?.[form.elements.technology.value] || []
+      ).includes(form.elements.transport.value);
+      $("#equipment-driver").textContent = supported
+        ? "Pilote de collecte disponible pour ce transport."
+        : "Aucun pilote de collecte implémenté pour ce transport.";
+    };
+    form.elements.transport.onchange = () => {
+      form.elements.port.value =
+        form.elements.transport.value === "ssh" ? 22 : 443;
+      showDriver();
+    };
+    form.elements.technology.onchange = showDriver;
+    showDriver();
+    $("#equipment-cancel").onclick = () =>
+      ($("#equipment-form").innerHTML = "");
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const fields = Object.fromEntries(new FormData(form));
+        const saved = await api("save_equipment", {
+          ...fields,
+          port: Number(fields.port),
+          archived: value.archived,
+          revision: value.revision,
+        });
+        items = [...items.filter((old) => old.id !== saved.id), saved];
+        $("#equipment-form").innerHTML = "";
+        await updateDashboard();
+        show();
+      } catch (err) {
+        error(err);
+      }
+    };
+  }
+  $("#equipment-search").oninput = show;
+  if (admin) $("#equipment-add").onclick = () => edit();
+  show();
+}
+
 // Le graphe représente les routes, les politiques et les traductions connues.
 function mapping() {
   const graph = state.graph || {};
@@ -591,6 +869,15 @@ function mapping() {
 `;
   const formTrace = $("#trace-form"),
     f = formTrace.elements;
+  if (!state.demo && !window.preview) {
+    formTrace
+      .querySelector("#trace-context")
+      .insertAdjacentHTML(
+        "beforeend",
+        '<button type="button" id="equipment-open">Équipements</button>',
+      );
+    $("#equipment-open").onclick = () => equipmentRegistry().catch(error);
+  }
   function showReturnStart() {
     $("#return-start").hidden = !f.roundtrip.checked || !!window.preview;
     if (!f.roundtrip.checked) f.return_device.value = "";
@@ -678,7 +965,7 @@ function mapping() {
 
   if ($("#edit-topology")) $("#edit-topology").onclick = topologyEditor;
   if (!devices.length) {
-    $("#trace-form button").disabled = true;
+    $("#trace-form .flow-band button").disabled = true;
   }
   const address = (ip, port) =>
     (ip.includes(":") ? "[" + ip + "]" : ip) + (port ? ":" + port : "");
@@ -821,6 +1108,39 @@ function topologyEditor() {
           error(e);
         }
       };
+      if (!state.demo && !window.preview)
+        api("equipment", {})
+          .then(({ items: equipment }) => {
+            if (!form.isConnected) return;
+            const active = equipment.filter(
+              (item) =>
+                !item.archived && items.some((t) => t.id === item.technology),
+            );
+            form.insertAdjacentHTML(
+              "afterbegin",
+              `<label>Préremplir depuis le registre<select id="equipment-prefill"><option value="">Sélectionner</option>${active.map((item, index) => `<option value="${index}">${esc(item.id)} · ${esc(item.host)}</option>`).join("")}</select></label>`,
+            );
+            $("#equipment-prefill").onchange = (event) => {
+              if (event.target.value === "") return;
+              const item = active[Number(event.target.value)];
+              select.value = item.technology;
+              select.onchange();
+              $("#asset").value = item.id;
+              $("#model").value = item.model;
+              $("#release").value = item.release;
+              const contextField = {
+                "fortinet-fortigate": "vdom",
+                "palo-alto-panos": "vsys",
+                "f5-bigip-ltm": "route_domain",
+              }[item.technology];
+              if (contextField && item.context && $("#" + contextField)) {
+                $("#" + contextField).value = item.context;
+                $("#" + contextField).closest("details").open = true;
+              }
+              select.closest("details").open = true;
+            };
+          })
+          .catch(error);
     })
     .catch(error);
   $("#topo-file").onchange = async (e) => {
@@ -867,6 +1187,19 @@ function compliance() {
         .join("<br>"),
     ]),
   )}</section>`;
+  if (report.review)
+    content.insertAdjacentHTML(
+      "beforeend",
+      `<section id="control-review"><div class="line"><h2>${esc(report.review.scope)}</h2></div><p class="section-copy">Sélection partielle. Aucun contrôle n’est déclaré satisfait. Un même constat peut contribuer à plusieurs revues.</p>${table(
+        ["Contrôle", "Thème", "Éléments disponibles", "À vérifier"],
+        report.review.controls.map((row) => [
+          esc(row.control),
+          esc(row.title),
+          esc(row.evidence),
+          esc(row.verify),
+        ]),
+      )}</section>`,
+    );
   $("#report-download").onclick = () =>
     download(report, "clairflux-conformite-" + state.current);
 }

@@ -117,12 +117,12 @@
       </nav>
     </header>
     <main class="wrap">
-      <small>CLAIRFLUX 0.3.5 · 30 DÉCEMBRE 2026</small>
+      <small>CLAIRFLUX 0.3.6 · 30 DÉCEMBRE 2026</small>
       <h1>Compatibilité par technologie</h1>
       <p>
         Les versions indiquent les guides et API de référence. Les tests
         utilisent des réponses simulées. Aucun modèle, firmware ou environnement
-        cloud réel validé. Collecte en lecture seule, sans SSH. Le routage
+        cloud réel validé. Collecte en lecture seule. SSH expérimental sur FortiGate. Le routage
         manuel se décrit en JSON.
       </p>
       <form role="search">
@@ -133,6 +133,7 @@
         /><select aria-label="Mode de collecte">
           <option value="">Tous les modes</option>
           <option>API</option>
+          <option>SSH</option>
           <option>Fichier</option>
           <option>Manuel</option>
           <option>Inventaire</option></select
@@ -154,7 +155,7 @@
         let count = 0;
         for (const el of document.querySelectorAll("article")) {
           el.hidden = Boolean(
-            (mode && el.dataset.mode !== mode) ||
+            (mode && !el.dataset.mode.split(' ').includes(mode)) ||
               !el.textContent.toLowerCase().includes(q),
           );
           if (!el.hidden) count++;

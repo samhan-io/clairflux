@@ -57,7 +57,7 @@
     "license": "GPL-3.0-only",
     "origin": "Manuel du projet",
     "reviewed": "2026-12-30",
-    "sha256": "e9362f1d5ed22c6eebea5ac4f245929e1918e2973b2f0a4678ae860cc737dc7c"
+    "sha256": "d055b80496223d53e9a0684d140576a21d7cef6a867d15ab3294146fa1ad886e"
   },
   "site/style.css": {
     "license": "GPL-3.0-only",
@@ -67,9 +67,9 @@
   },
   "static/app.js": {
     "license": "GPL-3.0-only",
-    "origin": "Interface de gestion ClairFlux",
+    "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "72865c6259b9f8fc80601da2511849ead9d7ff5e80ce810481e2e0418bc85333"
+    "sha256": "6a9c6d100fdd272af3995e97228cb6464dfc7aa31ee6f1347ed4066cccf32b2e"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
@@ -81,7 +81,7 @@
     "license": "GPL-3.0-only",
     "origin": "Structure de l’application ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "6bfc9a73e0747d055ae41a66063733dd42960ebabd6bfe131734037a57ccd7b9"
+    "sha256": "b315863cae26938ad65fbb9d0f5d21318886f0a25d39ef262c9ae4a466052fad"
   },
   "static/map.js": {
     "license": "GPL-3.0-only",
@@ -99,7 +99,7 @@
     "license": "GPL-3.0-only",
     "origin": "Styles de l’application et de sa carte",
     "reviewed": "2026-12-30",
-    "sha256": "ebce7078ba0dee85724266667101ee7bb4807d6ba40da089c82eb3c3f617d5e4"
+    "sha256": "dda3fe8f9b982b15e0b19bd6238eb945606762ef31075a93adf377a9792d5e36"
   },
   "static/targets.json": {
     "license": "GPL-3.0-only",
@@ -117,12 +117,12 @@
     "license": "GPL-3.0-only",
     "origin": "Gabarit du catalogue de compatibilité ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "7a9deea96e31dbdd623f803fd66c9b7cfd590c302200fe36438be31aa0fe068b"
+    "sha256": "e9b0892d10ec5bf5f26e206852f893b3b60907936efd14961fe888305c93243e"
   },
   "tools/catalog.py": {
     "license": "GPL-3.0-only",
     "origin": "Générateur des fiches de compatibilité du projet",
     "reviewed": "2026-12-30",
-    "sha256": "eaf0f4c2330a44646cbecc560595fea8ff65f9d6cb4dbcdce44c65569ac39988"
+    "sha256": "0db62270d6600aa77bc7efe0042b3612a6d61ef1abea7775103c854a703d04f1"
   }
 }

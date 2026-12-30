@@ -243,6 +243,7 @@ def explore(page):
     assert page.locator("#return-options").is_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     navigate(page, "Conformité")
+    assert "CM-8" in page.locator("#control-review").inner_text()
     with page.expect_download() as download:
         page.locator("#report-download").click()
     assert download.value.suggested_filename.endswith(".json")
@@ -270,6 +271,8 @@ def check():
             page.goto(url + "/index.html")
             page.goto(url + "/manuel/index.html")
             page.goto(url + "/compatibilite/index.html")
+            page.locator("select").select_option("SSH")
+            assert "FortiGate" in page.locator("article:visible").inner_text()
             page.locator("select").select_option("API")
             assert page.locator("article:visible").count() >= 6
             page.locator("input").fill("Azure")
@@ -278,6 +281,15 @@ def check():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url + "/demo/index.html")
+            page.locator("[data-site='Lyon']").click()
+            assert page.locator(".metrics strong").first.inner_text() == "1"
+            page.locator("#scope-reset").click()
+            page.locator("#scope-vendor").select_option("Fortinet")
+            assert page.locator(".metrics strong").first.inner_text() != "0"
+            page.locator("#scope-reset").click()
+            assert page.locator("[data-cleanup]").count() == 3
+            page.locator("[data-cleanup]:enabled").first.click()
+            navigate(page, "Fermer")
             explore(page)
             assert not page.locator("#import").is_visible()
             page.locator("[name=candidate]").select_option(index=1)
@@ -328,17 +340,54 @@ def check():
         server = app.create_app(Path(tmp) / "server.sqlite", "http://127.0.0.1:19863")
         password = secrets.token_urlsafe(24)
         with closing(app.connect(Path(tmp) / "server.sqlite")) as db, db:
-            for role in ("editor", "reviewer", "viewer"):
+            for role in ("admin", "editor", "reviewer", "viewer"):
                 identity.provision(db, role, role, password=password)
         with serve(server, 19863) as url:
             page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url)
-            for role in ("editor", "reviewer", "viewer"):
+            for role in ("admin", "editor", "reviewer", "viewer"):
                 page.locator("[name=username]").fill(role)
                 page.locator("[name=password]").fill(password)
                 navigate(page, "Connexion")
                 page.locator("#logout").wait_for()
-                if role == "editor":
+                if role == "admin":
+                    page.locator("#registry-open").click()
+                    navigate(page, "Fermer")
+                    navigate(page, "Cartographie")
+                    page.locator("#equipment-open").click()
+                    page.locator("#equipment-add").click()
+                    form = page.locator("#equipment-editor")
+                    form.locator("[name=id]").fill("LAB")
+                    form.locator("[name=site]").fill("Recette")
+                    form.locator("[name=host]").fill("2001:db8::ab")
+                    form.locator("[name=transport]").select_option("ssh")
+                    assert form.locator("[name=port]").input_value() == "22"
+                    form.locator("[name=technology]").select_option(
+                        "fortinet-fortigate"
+                    )
+                    assert (
+                        "disponible" in page.locator("#equipment-driver").inner_text()
+                    )
+                    navigate(page, "Enregistrer")
+                    navigate(page, "Archiver")
+                    navigate(page, "Restaurer")
+                    page.get_by_role("button", name="Archiver", exact=True).wait_for()
+                    page.locator("[data-equipment-edit]").click()
+                    form.locator("[name=transport]").select_option("api")
+                    assert form.locator("[name=port]").input_value() == "443"
+                    navigate(page, "Enregistrer")
+                    page.locator("#equipment-editor").wait_for(state="hidden")
+                    navigate(page, "Historique")
+                    page.locator("#equipment-history [data-revision='4']").wait_for()
+                    assert (
+                        "SSH → API" in page.locator("#equipment-history").inner_text()
+                    )
+                    navigate(page, "Fermer")
+                    navigate(page, "Proposer une topologie")
+                    page.locator("#equipment-prefill").select_option(index=1)
+                    assert page.locator("#asset").input_value() == "LAB"
+                    navigate(page, "Fermer")
+                elif role == "editor":
                     navigate(page, "Importer")
                     page.locator("[name=kind]").select_option("fortigate")
                     page.locator("dialog [name=device]").fill("LAB")
@@ -356,10 +405,25 @@ def check():
                     page.locator("[data-status=accepted]").click()
                     page.get_by_role("heading", name="Journal", exact=True).wait_for()
                 else:
+                    assert page.locator("#registry-count").inner_text() == "1"
+                    page.locator("#scope-site").select_option("Recette")
+                    page.locator("[data-card='LAB']").click()
+                    assert page.locator("#equipment-search").input_value() == "LAB"
+                    navigate(page, "Fermer")
                     navigate(page, "Règles")
                     assert page.locator("tbody tr").count() > 0
                     assert not page.locator("#import").is_visible()
                     assert not page.locator("#add").count()
+                    navigate(page, "Cartographie")
+                    page.locator("#equipment-open").click()
+                    navigate(page, "Historique")
+                    assert not page.locator(
+                        "#equipment-add, [data-equipment-edit]"
+                    ).count()
+                    assert (
+                        "2001:db8::ab" in page.locator("#equipment-list").inner_text()
+                    )
+                    navigate(page, "Fermer")
                 navigate(page, "Déconnexion")
                 page.locator("[name=username]").wait_for()
             print("PASS import, décision séparée et consultation")

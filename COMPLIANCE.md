@@ -2,6 +2,14 @@
 
 `compliance.report(rules)` reçoit une liste de règles ClairFlux normalisées et renvoie un dictionnaire Python sérialisable en JSON. Le module revalide les règles par `engine.normalize` avant d'appeler les constats du moteur; les entrées invalides lèvent `ValueError`.
 
+## Préparer une revue FISMA à impact élevé
+
+Le rapport de la vue **Conformité** ajoute `review` et `reviewed_at` au résultat de base. La sélection couvre sept contrôles de la révision 5. AC-4 et AC-6 orientent la revue des flux et des privilèges. AU-2 et AU-12 rapprochent les règles sans journalisation des preuves à chercher dans les journaux. CM-6 concerne les réglages de configuration. Un même constat peut contribuer à plusieurs contrôles. Un décompte nul ne prouve aucune conformité.
+
+CM-3 dénombre les décisions locales sur les demandes acceptées ou rejetées, hors initialisation. CM-8 compare les identifiants de la topologie aux fiches actives du registre. Le résultat ne mesure ni les composants absents des deux sources ni le déploiement effectif des changements. Les adresses de gestion sont exclues de cette synthèse. Le registre est absent de la démonstration.
+
+L’organisation doit définir son périmètre, adapter la base de contrôles, traiter les renforcements et examiner les preuves. Cette sélection ne couvre pas la totalité du niveau High. Sources consultées le 30 décembre 2026, Joint Task Force, [NIST SP 800-53 Rev. 5, septembre 2020](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final), [NIST SP 800-53B, octobre 2020](https://csrc.nist.gov/pubs/sp/800/53/b/upd1/final) et [NIST SP 800-53A Rev. 5, janvier 2022](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final).
+
 ## Contrat JSON `clairflux.audit.v1`
 
 - `schema`: identifiant de version du contrat.

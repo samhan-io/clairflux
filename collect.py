@@ -9,16 +9,19 @@ import sqlite3
 import ssl
 from contextlib import closing
 from http.client import HTTPException, HTTPSConnection
+from ipaddress import ip_address
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import app
 import connectors
+import equipment
 import identity
 import inventory
 import vendors
 from connectors import aws, bigip, fortiroutes, panroutes, snsroutes
+from equipment_drivers import EQUIPMENT_DRIVERS
 
 ROUTE_DRIVERS = {
     "snsroutes": snsroutes,
@@ -93,15 +96,114 @@ def submit(database, account, kind, device, text):
 
 
 def submit_rows(
-    database, account, kind, device, incoming, *, vdom=None, pan_options=None
+    database,
+    account,
+    kind,
+    device,
+    incoming,
+    *,
+    vdom=None,
+    pan_options=None,
+    equipment_revision=None,
+    equipment_transport="api",
 ):
     """Le serveur revalide chaque règle. Une collecte ne peut jamais décider."""
     incoming = app.engine.normalize(incoming)
     if not incoming or any(row["device"] != device for row in incoming):
         raise ValueError("Équipement incohérent.")
     return submit_change(
-        database, account, kind, device, incoming, vdom=vdom, pan_options=pan_options
+        database,
+        account,
+        kind,
+        device,
+        incoming,
+        vdom=vdom,
+        pan_options=pan_options,
+        equipment_revision=equipment_revision,
+        equipment_transport=equipment_transport,
     )
+
+
+def _authorize(db, actor):
+    if not (
+        actor.startswith("svc-")
+        and db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
+        and db.execute(
+            "SELECT 1 FROM accounts WHERE name=? AND role='editor' AND provider='local'",
+            (actor,),
+        ).fetchone()
+    ):
+        raise PermissionError
+
+
+def _registered_equipment(db, equipment_id, revision, transport="api"):
+    record = next(
+        (row for row in equipment.list_all(db) if row["id"] == equipment_id),
+        None,
+    )
+    if not record or record["archived"] or record["transport"] != transport:
+        raise ValueError(f"Équipement {transport.upper()} actif requis.")
+    if type(revision) is not int or revision < 1 or revision != record["revision"]:
+        raise ValueError("Fiche équipement modifiée ou révision invalide.")
+    return record
+
+
+def _equipment_source(
+    database,
+    account,
+    equipment_id,
+    kind,
+    revision,
+    expected_origin,
+    *,
+    with_context=False,
+):
+    """Relire les paramètres du registre sans lancer de connexion à l’équipement."""
+    uri = Path(database).resolve(strict=True).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        _authorize(db, identity.username(account))
+        record = _registered_equipment(db, equipment_id, revision)
+    drivers = EQUIPMENT_DRIVERS.get(record["technology"], ())
+    if not drivers or (kind is not None and kind not in drivers):
+        raise ValueError("Collecteur incompatible avec la technologie enregistrée.")
+    host = record["host"]
+    port = record["port"]
+    if not isinstance(host, str) or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Adresse ou port de gestion invalide.")
+    if ":" in host:
+        if "%" in host:
+            raise ValueError("Une adresse IPv6 de gestion ne peut pas porter de zone.")
+        address = ip_address(host)
+        if address.version != 6:
+            raise ValueError("Adresse IPv6 de gestion invalide.")
+        host = f"[{address}]"
+    elif not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.-]*", host):
+        raise ValueError("Nom d’hôte de gestion invalide.")
+    origin = f"https://{host}:{port}"
+    if expected_origin != origin:
+        raise ValueError("Origine HTTPS différente de l’origine approuvée.")
+    target = (origin, drivers[0] if kind is None else kind, record["id"])
+    return (*target, record["context"]) if with_context else target
+
+
+def check_context(kind, context, options):
+    """Refuser avant HTTPS un contexte différent de la fiche approuvée."""
+    if not context:
+        return
+    if not isinstance(options, dict):
+        raise ValueError("Options de collecte invalides.")
+    if kind in ("fortigate", "fortiroutes", "fortimanager"):
+        selected = options.get("vdom", "root")
+    elif kind == "panos":
+        selected = options.get("vsys", "vsys1")
+    elif kind == "bigip":
+        selected = str(options.get("route_domain", ""))
+    else:
+        return
+    if selected != context:
+        raise ValueError("Le contexte de collecte diffère de la fiche équipement.")
 
 
 def submit_change(
@@ -118,6 +220,8 @@ def submit_change(
     pan_options=None,
     virtual_router=None,
     domains=None,
+    equipment_revision=None,
+    equipment_transport="api",
 ):
     """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
@@ -125,15 +229,9 @@ def submit_change(
     with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN IMMEDIATE")
-        if not (
-            actor.startswith("svc-")
-            and db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
-            and db.execute(
-                "SELECT 1 FROM accounts WHERE name=? AND role='editor' AND provider='local'",
-                (actor,),
-            ).fetchone()
-        ):
-            raise PermissionError
+        _authorize(db, actor)
+        if equipment_revision is not None:
+            _registered_equipment(db, device, equipment_revision, equipment_transport)
         active, base = app.fetch(db)
         previous = app.topology_for(db, base, active)
         profile = previous["profiles"].get(device, {})
@@ -277,24 +375,59 @@ def submit_change(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("db", "account", "device"):
+    for key in ("db", "account"):
         parser.add_argument("--" + key, required=True)
+    parser.add_argument("--device")
     parser.add_argument(
         "--kind",
         choices=[*connectors.DRIVERS, *ROUTE_DRIVERS, "bigip", "aws", "snapshot"],
-        required=True,
     )
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--aws", action="store_true")
     group.add_argument("--file")
     group.add_argument("--url")
     group.add_argument("--api", metavar="https://hote[:port]")
+    group.add_argument("--equipment", metavar="ID", help="Équipement HTTPS du registre")
+    parser.add_argument(
+        "--revision", type=int, help="Révision approuvée de l’équipement"
+    )
+    parser.add_argument(
+        "--expected-origin", help="Origine HTTPS approuvée, port inclus"
+    )
     parser.add_argument("--options", type=Path, help="Fichier JSON sans identifiants")
     parser.add_argument("--ca-file")
     parser.add_argument("--username", default="")
     parser.add_argument("--bearer", action="store_true")
     args = parser.parse_args()
     try:
+        if args.equipment is not None:
+            if args.device is not None or args.bearer:
+                parser.error(
+                    "--equipment fixe la cible et exclut --device et --bearer."
+                )
+            if not args.revision or args.revision < 1:
+                parser.error("--equipment exige --revision N.")
+            expected_origin = args.expected_origin or os.getenv(
+                "CLAIRFLUX_EXPECTED_ORIGIN"
+            )
+            if not expected_origin:
+                parser.error("--equipment exige une origine HTTPS approuvée.")
+            args.api, args.kind, args.device, context = _equipment_source(
+                args.db,
+                args.account,
+                args.equipment,
+                args.kind,
+                args.revision,
+                expected_origin,
+                with_context=True,
+            )
+        else:
+            if args.revision is not None or args.expected_origin is not None:
+                parser.error(
+                    "--revision et --expected-origin sont réservés au registre."
+                )
+            if not args.device or not args.kind:
+                parser.error("--device et --kind sont requis hors registre.")
         if args.api or args.aws:
             if args.aws != (args.kind == "aws") or args.kind == "snapshot":
                 parser.error("Mode de collecte incohérent.")
@@ -308,6 +441,8 @@ def main():
                 if args.options
                 else {}
             )
+            if args.equipment is not None:
+                check_context(args.kind, context, options)
             if args.aws:
                 if args.ca_file or args.username:
                     parser.error("AWS utilise la configuration du SDK.")
@@ -341,6 +476,7 @@ def main():
                     vdom=options.get("vdom", "root")
                     if args.kind == "fortiroutes"
                     else None,
+                    equipment_revision=args.revision,
                 )
                 print(json.dumps({**result, "routes": len(routes)}))
                 return
@@ -356,6 +492,7 @@ def main():
                             change,
                             ltm=True,
                             domains=options.get("domains"),
+                            equipment_revision=args.revision,
                         )
                     )
                 )
@@ -371,6 +508,7 @@ def main():
                 if args.kind in ("fortigate", "fortimanager")
                 else None,
                 pan_options=options if args.kind == "panos" else None,
+                equipment_revision=args.revision,
             )
             print(json.dumps({**result, "rules": len(rows)}))
             return
