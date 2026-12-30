@@ -191,7 +191,11 @@ def api(db, route, data, user="demo", role="demo", cache=None):
                 raise ValueError("Demande obsolète.")
             future, number = fetch(db, candidate[0])
             compiled = routing.compile_policy(topology_for(db, number, future), future)
-        return routing.trace_compiled(
+        multipath = data.get("multipath", False)
+        if not isinstance(multipath, bool):
+            raise ValueError("Le mode multipath doit être booléen.")
+        tracer = routing.trace_paths_compiled if multipath else routing.trace_compiled
+        return tracer(
             compiled
             if cache or data.get("candidate")
             else routing.compile_policy(topology, rules),

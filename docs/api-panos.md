@@ -18,7 +18,7 @@ Exemple de fichier JSON passé à `--options` avec le connecteur `panos`.
 ~~~
 
 - `vsys` sélectionne le système virtuel. Valeur par défaut `vsys1`.
-- `from_zone` et `to_zone` fixent une paire orientée de zones existantes. Fournir les deux clés ensemble. Employer un identifiant d’équipement ClairFlux distinct pour chaque VSYS ou paire de zones collectée.
+- `from_zone` et `to_zone` fixent une paire orientée de zones existantes. Fournir les deux clés ensemble. Pour le [transit inter-VSYS](api-panroutes.md), employer un équipement par VSYS sur le châssis et une seule projection orientée par VSYS. La collecte vérifie le VSYS et la paire déjà déclarée. À la première collecte zonée, les zones et la politique sont proposées ensemble. Si plusieurs couples sont nécessaires pour un même VSYS, préparer des simulations séparées.
 - Avec une paire de zones, le connecteur retient les règles `universal`, `intrazone` ou `interzone` applicables à cette paire. Il ajoute en fin de liste la règle prédéfinie applicable, avec ses paramètres locaux lorsqu’ils sont redéfinis.
 - Sans paire de zones, la collecte accepte uniquement des règles explicites universelles dont les deux zones valent `any`. La simulation applique alors le refus par défaut de ClairFlux en l’absence de correspondance. Pour simuler la règle prédéfinie du pare-feu, fournir la paire de zones.
 

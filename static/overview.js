@@ -261,6 +261,8 @@ function drawOverview(nodes, edges, filters) {
             ? `M${start.x - 15},${start.y - 20} c-28 -31 58 -31 30 0`
             : `M${a.x},${a.y} Q${cx},${cy} ${b.x},${b.y}`;
         const label = edge.label || "";
+        const contextName = edge.context_link || edge.vdom_link;
+        const contextLabel = contextName ? " · " + contextName : "";
         const labelX = (a.x + b.x) / 4 + cx / 2;
         const labelY = (start.y + end.y) / 2 + 20 + offset * 18;
         const annotation =
@@ -269,9 +271,15 @@ function drawOverview(nodes, edges, filters) {
           !skipColumn &&
           from !== to &&
           group.length <= 3
-            ? `<text class="map-edge-label" x="${labelX}" y="${labelY}" text-anchor="middle" fill="#b9f4df" stroke="${panel}" stroke-width="4" paint-order="stroke" font-size="10.5">${esc(label)}</text>`
+            ? `<text class="map-edge-label" x="${labelX}" y="${labelY}" text-anchor="middle" fill="#b9f4df" stroke="${panel}" stroke-width="4" paint-order="stroke" font-size="10.5">${esc(label + contextLabel)}</text>`
             : "";
-        const description = `${edge.type} · ${nodes[from].label || nodes[from].id} → ${nodes[to].label || nodes[to].id}${label ? " · " + label : ""}`;
+        const zones = [
+          edge.source_zone && "Zone source " + edge.source_zone,
+          edge.target_zone && "Zone cible " + edge.target_zone,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        const description = `${edge.type} · ${nodes[from].label || nodes[from].id} → ${nodes[to].label || nodes[to].id}${label ? " · " + label : ""}${contextLabel}${zones ? " · " + zones : ""}`;
         const layer = type === "route" ? routeMarkup : edgeMarkup;
         layer.push(
           `<g class="edge edge-${type}" data-edge="${index}" data-type="${type}" data-from="${from}" data-to="${to}"><title>${esc(description)}</title><path class="map-edge-line" d="${d}" fill="none" stroke="${style.color}" stroke-opacity="${style.opacity}" stroke-width="${style.weight}" stroke-dasharray="${style.dash || "none"}" marker-end="url(#overview-arrow-${type})"/>${annotation}</g>`,
@@ -286,7 +294,11 @@ function drawOverview(nodes, edges, filters) {
       const { x, y, radius } = positions.get(index);
       const device = isDevice(index);
       const label = String(node.label || node.id);
-      const kind = device ? kinds[node.kind] || "Équipement" : "Réseau";
+      const baseKind = device ? kinds[node.kind] || "Équipement" : "Réseau";
+      const context = device
+        ? contextProfile(node.profile || node).join(" · ")
+        : "";
+      const kind = context ? baseKind + " · " + context : baseKind;
       const lines = label.match(device ? /.{1,24}/gu : /.{1,16}/gu) || [label];
       const lineHeight = 12;
       const color = device ? "#00685d" : "#38546c";
@@ -299,8 +311,14 @@ function drawOverview(nodes, edges, filters) {
             `<tspan x="0" dy="${i ? lineHeight : 0}">${esc(line)}</tspan>`,
         )
         .join("");
+      const subtitleText = (kind.match(/.{1,24}/gu) || [kind])
+        .map(
+          (line, i) =>
+            `<tspan x="0" dy="${i ? lineHeight : 0}">${esc(line)}</tspan>`,
+        )
+        .join("");
       const subtitle = device
-        ? `<text class="map-node-kind" x="0" y="${radius + 32 + (lines.length - 1) * lineHeight}" text-anchor="middle" fill="#bed5e5" stroke="${panel}" stroke-width="4" paint-order="stroke" style="font-size:10px">${esc(kind)}</text>`
+        ? `<text class="map-node-kind" x="0" y="${radius + 32 + (lines.length - 1) * lineHeight}" text-anchor="middle" fill="#bed5e5" stroke="${panel}" stroke-width="4" paint-order="stroke" style="font-size:10px">${subtitleText}</text>`
         : "";
       return `<g class="map-node ${nodeClasses}" data-node="${index}" data-search="${esc([label, kind, node.kind, node.id].filter(Boolean).join(" ").toLowerCase())}" tabindex="0" role="button" aria-label="${esc(kind + " · " + label)}" transform="translate(${x} ${y})"><title>${esc(kind + " · " + label)}</title><rect class="map-node-disc" x="${-radius}" y="${-radius}" width="${2 * radius}" height="${2 * radius}" rx="${device ? 9 : 6}" fill="${device ? "#def5ef" : "#edf5fb"}" stroke="${device ? "#72eac1" : "#8baec8"}" stroke-width="${device ? 1.8 : 1.35}"/><g transform="translate(${iconOffset} ${iconOffset}) scale(${iconScale})" style="color:${color}">${nodeIcon(device ? node.kind : "network")}</g><text class="map-node-label" x="0" y="${radius + 18}" text-anchor="middle" fill="#f3f8fc" stroke="${panel}" stroke-width="4" paint-order="stroke" style="font-size:${device ? 13 : 11}px;font-weight:${device ? 700 : 550}">${text}</text>${subtitle}</g>`;
     })

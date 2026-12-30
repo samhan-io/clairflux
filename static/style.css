@@ -682,10 +682,9 @@ body:has(.expanded) {
 }
 .flow-band {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(98px, 0.7fr) 24px minmax(
-      0,
-      1.5fr
-    ) minmax(85px, 0.6fr) minmax(90px, 0.6fr) auto;
+  grid-template-columns:
+    minmax(0, 1.5fr) minmax(98px, 0.7fr) 24px minmax(0, 1.5fr)
+    minmax(85px, 0.6fr) minmax(90px, 0.6fr) auto;
   gap: 12px;
   align-items: end;
   padding-block: 15px 19px;
@@ -1014,7 +1013,59 @@ body:has(.expanded) {
   stroke-opacity: 1;
   filter: drop-shadow(0 0 3px #00ae9566);
 }
-#map-view .edge-route:not(.traversed) path {
+#map-view .edge-route.blocked path {
+  stroke: #ff857c;
+  stroke-width: 4;
+  stroke-opacity: 1;
+  stroke-dasharray: 5 4;
+}
+#trace-context label:has(#multipath) {
+  display: flex;
+  gap: 7px;
+  cursor: pointer;
+  font-weight: 600;
+}
+#multipath {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--teal);
+}
+.path-choices button[data-outcome="denied"] b {
+  color: #b22138;
+}
+.path-choices button[data-outcome="delivered"] b {
+  color: #00665b;
+}
+#path-options {
+  border-bottom: 1px solid var(--border);
+  max-height: 12rem;
+  overflow: auto;
+  padding: 0.75rem;
+  min-width: 0;
+}
+#path-options p {
+  margin: 0 0 0.5rem;
+}
+.path-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.path-choices button {
+  background: white;
+  color: #334c60;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.path-choices button[aria-pressed="true"] {
+  outline: 2px solid #007d70;
+}
+#map-view .edge-route:not(.traversed):not(.blocked) path {
   stroke: #849bad;
 }
 .mapping #account a {

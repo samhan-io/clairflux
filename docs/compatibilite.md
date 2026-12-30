@@ -1,17 +1,17 @@
 # Compatibilité par technologie
 
-ClairFlux 0.3.1 • 30 décembre 2026 • [Collecte](collecte.md) • [Laboratoire](lab.md)
+ClairFlux 0.3.2 • 30 décembre 2026 • [Collecte](collecte.md) • [Laboratoire](lab.md)
 
 Les versions indiquent les références de conception. **Aucun modèle matériel, firmware ou abonnement cloud validé en conditions réelles.** Les tests HTTPS utilisent des réponses synthétiques. Aucune session SSH, découverte automatique ou écriture sur les équipements. « Manuel » signifie que l’opérateur décrit la topologie JSON. Une API de politique ne collecte pas forcément les routes.
 
 | Technologie | Configuration | Routage | Référence | Périmètre et limites | Fiche |
 |---|---|---|---|---|---|
-| F5 BIG-IP LTM | API iControl REST HTTPS | API statique facultative | Référence iControl REST | VIP, membres, IPv4/IPv6 et pools SNAT. Automap et sélection incertaine suspendent le calcul. | [BIG-IP](api-bigip.md) |
+| F5 BIG-IP LTM | API iControl REST HTTPS | API statique facultative | Référence iControl REST | Route Domains, parent et isolation stricte, VIP, membres, IPv4/IPv6 et pools SNAT. Automap et sélection incertaine suspendent le calcul. | [BIG-IP](api-bigip.md) |
 | Fortinet FortiGate | API REST HTTPS | API Monitor séparée | FortiOS 7.4.3 | VDOM, règles IPv4/IPv6, objets et services. NAT de politique exclu. | [FortiGate](api-fortigate.md) |
-| Fortinet FortiGate Monitor | API HTTPS | Routes actives | FortiOS 7.2.10 et 7.4.3 | VRF 0. IPv4 et IPv6, connecté, statique, BGP, OSPF et IS-IS. | [Routes](api-fortiroutes.md) |
+| Fortinet FortiGate Monitor | API HTTPS | Routes actives | FortiOS 7.2.10 et 7.4.3 | VRF 0. IPv4 et IPv6, connecté, statique, BGP, OSPF et IS-IS. ECMP sur lignes distinctes compatibles avec l’option `ecmp`. | [Routes](api-fortiroutes.md) |
 | Fortinet FortiManager | API JSON-RPC HTTPS | Manuel | FortiManager 7.4.7 | Proxy CMDB vers un FortiGate géré. Les paquets de politiques en attente sont exclus. | [FortiManager](api-fortimanager.md) |
-| Palo Alto Networks NGFW | API XML HTTPS | API opérationnelle séparée | PAN-OS 10.1 et 11.1 | VSYS autonome, règles Security IPv4/IPv6 et objets. Zones à fournir. Relais Panorama par numéro de série, règles héritées exclues. | [PAN-OS](api-panos.md) |
-| Palo Alto Networks PAN-OS et Panorama | API XML HTTPS | Routes actives | Routeur virtuel classique | Connecté, statique, BGP et OSPF. Interrogation directe ou via target. | [Routes](api-panroutes.md) |
+| Palo Alto Networks NGFW | API XML HTTPS | API opérationnelle séparée | PAN-OS 10.1 et 11.1 | VSYS, règles Security IPv4/IPv6 et objets. Zones à fournir. Relais Panorama par numéro de série, règles héritées exclues. | [PAN-OS](api-panos.md) |
+| Palo Alto Networks PAN-OS et Panorama | API XML HTTPS | Routes actives | Routeur virtuel classique | Connecté, statique, BGP, OSPF et liens inter-VSYS déclarés. Interrogation directe ou via target. | [Routes](api-panroutes.md) |
 | Stormshield SNS | API SERVERD HTTPS | API statique séparée | Guides v4 et v5 | Filtrage explicite local actif. Correspondances d’objets à fournir. Format expérimental. | [SNS](api-stormshield.md) |
 | Stormshield SNS routage | API SERVERD HTTPS | Routes statiques configurées | Commandes de configuration SNS | IPv4 ou IPv6. Table dynamique exclue. | [Routes](api-snsroutes.md) |
 | Check Point Security Management | Management API HTTPS | Manuel | R82 | Couche d’accès et dictionnaire, une famille par collecte. Pas de table Gaia. | [Check Point](api-checkpoint.md) |

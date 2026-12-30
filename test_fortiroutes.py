@@ -236,11 +236,96 @@ class FortiRoutesTests(unittest.TestCase):
                     {"gateways": {"192.0.2.1": "routeur"}},
                 )
 
+    def test_equal_cost_routes_ipv4_and_ipv6(self):
+        firewall = Firewall(
+            ipv4=reply(
+                4,
+                [
+                    route(priority=0),
+                    route(priority=0, gateway="192.0.2.2", interface="port2"),
+                ],
+                vdom="LAN",
+            ),
+            ipv6=reply(
+                6,
+                [
+                    route(
+                        type="ospf",
+                        ip_mask="2001:db8:20::/64",
+                        ip_version=6,
+                        gateway="fe80::1",
+                        interface=port,
+                        distance=110,
+                        metric=20,
+                        priority=1,
+                    )
+                    for port in ("port1", "port2")
+                ],
+                vdom="LAN",
+            ),
+        )
+        result = fetch(
+            firewall,
+            {
+                "ecmp": True,
+                "vdom": "LAN",
+                "families": [4, 6],
+                "gateways": {
+                    "192.0.2.1": "A",
+                    "192.0.2.2": "B",
+                    "fe80::1%port1": "C",
+                    "fe80::1%port2": "D",
+                },
+            },
+        )
+        self.assertEqual(
+            [(r["prefix"], r["next_hop"], r["protocol"]) for r in result],
+            [
+                ("0.0.0.0/0", "A", "static"),
+                ("0.0.0.0/0", "B", "static"),
+                ("2001:db8:20::/64", "C", "ospf"),
+                ("2001:db8:20::/64", "D", "ospf"),
+            ],
+        )
+        self.assertTrue(all(query["vdom"] == ["LAN"] for _, query in firewall.calls))
+
+    def test_ecmp_refuses_unequal_incomplete_and_duplicate_routes(self):
+        first = route(priority=0)
+        second = route(priority=0, gateway="192.0.2.2", interface="port2")
+        for ambiguous in (
+            first,
+            dict(second, distance=20),
+            dict(second, metric=1),
+            dict(second, priority=1),
+            dict(second, type="ospf"),
+            {key: value for key, value in second.items() if key != "priority"},
+            dict(second, gateway="192.0.2.3"),
+            dict(second, gateway=""),
+        ):
+            with self.subTest(row=ambiguous), self.assertRaises(ValueError):
+                fetch(
+                    Firewall(ipv4=reply(4, [first, ambiguous])),
+                    {"gateways": {"192.0.2.1": "A", "192.0.2.2": "B"}, "ecmp": True},
+                )
+        with self.assertRaisesRegex(ValueError, "non distincts"):
+            fetch(
+                Firewall(ipv4=reply(4, [first, second])),
+                {"gateways": {"192.0.2.1": "A", "192.0.2.2": "A"}, "ecmp": True},
+            )
+        for options in ({}, {"ecmp": False}):
+            with self.assertRaisesRegex(ValueError, "Plusieurs chemins"):
+                fetch(
+                    Firewall(ipv4=reply(4, [first, second])),
+                    {"gateways": {"192.0.2.1": "A", "192.0.2.2": "B"}, **options},
+                )
+
     def test_validates_options_before_any_request(self):
         cases = (
             {"vdom": "root&count=1"},
             {"families": [4, 4]},
             {"families": ["4"]},
+            {"ecmp": 1},
+            {"ecmp": "true"},
             {"gateways": {"0.0.0.0": "routeur"}},
             {"gateways": {"192.0.2.1": "edge"}},
             {"gateways": {"fe80::1": "routeur"}},

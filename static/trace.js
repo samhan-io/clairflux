@@ -12,9 +12,47 @@ function ruleReference(rule) {
   return "ID local · " + rule.id;
 }
 function walkProfile(h) {
-  return h.profile.pipeline === "fortigate_central_nat"
-    ? "FortiGate · Central NAT"
-    : "Modèle générique";
+  if (h.profile.pipeline === "fortigate_central_nat")
+    return "FortiGate · Central NAT";
+  if (h.profile.vsys) return "PAN-OS · modèle L3/L4";
+  if (h.profile.route_domain !== undefined) return "BIG-IP · modèle L3/L4";
+  return "Modèle générique";
+}
+// Les contextes restent distincts même lorsque leurs adresses se recouvrent.
+function contextProfile(profile) {
+  if (profile.vdom) return [profile.chassis, "VDOM " + profile.vdom];
+  if (profile.vsys)
+    return [
+      profile.chassis,
+      "VSYS " + profile.vsys,
+      profile.virtual_router && "Virtual Router " + profile.virtual_router,
+    ].filter(Boolean);
+  if (profile.route_domain !== undefined && profile.route_domain !== null)
+    return [profile.chassis, "Route Domain " + profile.route_domain].filter(
+      Boolean,
+    );
+  return [];
+}
+function contextTransition(link) {
+  if (!link) return null;
+  const title =
+    link.type === "vsys"
+      ? "Inter-VSYS"
+      : link.type === "route_domain"
+        ? "Inter-Route Domains"
+        : "Transition de contexte";
+  const reason = {
+    parent: "Repli sur le parent",
+    member: "Membre hors domaine",
+  }[link.reason];
+  return {
+    title: title + (link.blocked ? " · refusé" : ""),
+    lines: [
+      link.name,
+      link.from && link.to ? link.from + " → " + link.to : "",
+      reason,
+    ].filter(Boolean),
+  };
 }
 // Les étapes proviennent du moteur, y compris les arrêts avant contrôle suivant.
 function packetSteps(h, verbose = false) {
@@ -46,9 +84,25 @@ function packetSteps(h, verbose = false) {
           r.prefix,
           ...(r.next_hop ? ["→ " + r.next_hop] : []),
         );
-      else if (verbose) add("Route non résolue");
+      else if (verbose)
+        add(
+          h.context_link?.reason === "parent"
+            ? "Aucune route locale"
+            : "Route non résolue",
+        );
     } else if (step === "vdom_link") {
       add("Inter-VDOM", h.route.vdom_link + " → " + h.peer_vdom);
+    } else if (step === "context_link") {
+      const link = contextTransition(h.context_link);
+      const sourceZone = h.context_link?.source_zone || h.route?.source_zone;
+      const targetZone = h.context_link?.target_zone || h.route?.target_zone;
+      if (link)
+        add(
+          link.title,
+          ...link.lines,
+          ...(sourceZone ? ["Zone source · " + sourceZone] : []),
+          ...(targetZone ? ["Zone cible · " + targetZone] : []),
+        );
     } else if (step === "vip") {
       const v = h.virtual,
         m = v?.member;
@@ -163,9 +217,6 @@ function drawTrace(result, walk = false) {
   ) =>
     `<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" font-weight="${weight}" fill="${color}">${esc(value)}</text>`;
 
-  const clip = (s, max = 19) =>
-    String(s).length > max ? String(s).slice(0, max - 1) + "…" : s;
-
   // Les extrémités sont plus étroites. Répartir l’espace libre entre les blocs.
 
   const gap = (width - 360 - n * 210) / (n + 1);
@@ -218,6 +269,13 @@ function drawTrace(result, walk = false) {
 
       if (!stop)
         links += `<path d="M${end - 10} ${y - 6}l10 6-10 6z" fill="${teal}"/>`;
+      // Signale les changements de contexte, même sans route sélectionnée.
+      if (h?.context_link) {
+        const transition = contextTransition(h.context_link);
+        const linkColor = h.context_link.blocked ? alert : teal;
+        const center = (left + end) / 2;
+        links += `<g aria-label="${esc([transition.title, ...transition.lines].join(" · "))}"><title>${esc([transition.title, ...transition.lines].join(" · "))}</title><path d="M${center} ${y - 7}l7 7-7 7-7-7z" fill="#192f46" stroke="${linkColor}" stroke-width="2"/></g>`;
+      }
     }
 
     const search = [
@@ -233,6 +291,14 @@ function drawTrace(result, walk = false) {
       h?.profile.vdom,
       h?.profile.chassis,
       h?.route?.vdom_link,
+      h?.profile.vsys,
+      h?.profile.virtual_router,
+      h?.profile.route_domain,
+      h?.context_link?.name,
+      h?.context_link?.from,
+      h?.context_link?.to,
+      h?.route?.source_zone,
+      h?.route?.target_zone,
 
       h?.route?.prefix,
 
@@ -255,8 +321,8 @@ function drawTrace(result, walk = false) {
 
     let row = 46;
 
-    for (const part of h ? [clip(title, 18)] : title.match(/.{1,14}/g)) {
-      content += text(0, row, part, 14, navy, 700);
+    for (const part of title.match(h ? /.{1,18}/gu : /.{1,17}/gu) || []) {
+      content += text(0, row, part, !h && part.length > 14 ? 12 : 14, navy, 700);
 
       row += 18;
     }
@@ -292,7 +358,7 @@ function drawTrace(result, walk = false) {
       // La hauteur dépend du nombre réel de traductions et des adresses IPv6.
 
       function line(value, accent = false) {
-        for (const part of String(value).match(/.{1,23}/gu) || []) {
+        for (const part of String(value).match(/.{1,25}/gu) || []) {
           offset += 19;
 
           body += text(
@@ -302,7 +368,7 @@ function drawTrace(result, walk = false) {
 
             part,
 
-            12,
+            part.length > 23 ? 11 : 12,
 
             accent ? color : navy,
 
@@ -323,12 +389,11 @@ function drawTrace(result, walk = false) {
         line(label, true);
       }
 
-      if (h.profile.vdom)
-        line(h.profile.chassis + " · " + h.profile.vdom, true);
+      for (const item of contextProfile(h.profile)) line(item, true);
       if (walk) line(walkProfile(h));
       for (const row of packetSteps(h, walk)) {
-        section(clip(row.title, 24));
-        for (const detail of row.lines) line(clip(detail, 48));
+        section(row.title);
+        for (const detail of row.lines) line(detail);
       }
       if (body) {
         content += `<g transform="translate(0 ${row})"><path d="M-104 0H104" stroke="#446179"/>${body}</g>`;

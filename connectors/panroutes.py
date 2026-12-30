@@ -47,8 +47,48 @@ def _entries(raw):
     return entries
 
 
-def _route(entry, vr, gateways):
-    """Ne pas confondre une route locale avec un transit via une passerelle."""
+def _prefix(value):
+    check(
+        isinstance(value, str)
+        and "%" not in value
+        and re.fullmatch(r".+/[0-9]{1,3}", value)
+    )
+    return ip_network(value)
+
+
+def _context_links(rows, device):
+    """Indexer les associations par les trois champs observés dans la table."""
+    check(isinstance(rows, list) and len(rows) <= MAX_ROUTES)
+    links = {}
+    for row in rows:
+        fields(
+            row,
+            "prefix observed_next_hop interface next_hop context_link source_zone target_zone",
+        )
+        prefix = _prefix(row["prefix"])
+        observed_next_hop = engine._label(
+            row["observed_next_hop"], "observed_next_hop", allow_empty=True
+        )
+        interface = engine._label(row["interface"], "interface", allow_empty=True)
+        key = str(prefix), observed_next_hop, interface
+        check(key not in links, "Association de transit inter-VSYS dupliquée.")
+        values = {
+            field: engine._label(row[field], field)
+            for field in ("next_hop", "context_link", "source_zone", "target_zone")
+        }
+        check(values["next_hop"] != device, "Un transit inter-VSYS exige un pair.")
+        check(
+            all(
+                values[zone].lower() != "any" for zone in ("source_zone", "target_zone")
+            ),
+            "Les zones External doivent être explicites.",
+        )
+        links[key] = values
+    return links
+
+
+def _route(entry, vr, gateways, links, matched_links):
+    """Associer un transit seulement à une entrée active appariée."""
     nodes = _children(entry)
     fields(
         nodes,
@@ -64,11 +104,28 @@ def _route(entry, vr, gateways):
         return None
     code = flag[1:].removesuffix("E").removesuffix("~")
     check(code in _PROTOCOLS, "Route active récursive ou protocole non représentable.")
-    destination = values["destination"]
-    check("%" not in destination and re.fullmatch(r".+/[0-9]{1,3}", destination))
-    prefix = ip_network(destination)
+    prefix = _prefix(values["destination"])
     raw = values["nexthop"]
     check("%" not in raw)
+    key = str(prefix), raw, values.get("interface", "")
+    if link := links.get(key):
+        check(key not in matched_links, "Route active inter-VSYS ambiguë.")
+        check(
+            code in ("C", "S"),
+            "Un transit inter-VSYS exige une route active connectée ou statique.",
+        )
+        if code == "C":
+            hop = ip_address(raw)
+            check(
+                hop.version == prefix.version and (hop.is_unspecified or hop in prefix)
+            )
+            check(
+                key[2], "Une route connectée inter-VSYS exige une interface de sortie."
+            )
+        matched_links.add(key)
+        # Une route connectée au pair ne signifie pas que le VSYS courant
+        # peut livrer le flux. Le moteur doit appliquer la politique du pair.
+        return {"prefix": str(prefix), "protocol": "static", **link}
     hop = ip_address(raw)
     check(hop.version == prefix.version)
     if code in ("C", "H"):
@@ -86,7 +143,7 @@ def _route(entry, vr, gateways):
 
 def fetch(client, options):
     """Lire les routes d'un seul routeur virtuel et dater la réception en UTC."""
-    fields(options, "virtual_router gateways", "target")
+    fields(options, "virtual_router gateways", "target context_links")
     vr = options["virtual_router"]
     check(isinstance(vr, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,63}", vr))
     gateways = options["gateways"]
@@ -94,6 +151,7 @@ def fetch(client, options):
     for ip, name in gateways.items():
         check(isinstance(ip, str) and "%" not in ip and str(ip_address(ip)) == ip)
         check(engine._label(name, "gateway") == name and name != client.device)
+    links = _context_links(options.get("context_links", []), client.device)
     cmd = f"<show><routing><route><virtual-router>{vr}</virtual-router></route></routing></show>"
     query = urlencode({"type": "op", "cmd": cmd})
     if "target" in options:
@@ -104,13 +162,18 @@ def fetch(client, options):
     stamp = datetime.now(UTC).isoformat()
     rows = []
     seen = set()
+    matched_links = set()
     for entry in _entries(raw):
-        row = _route(entry, vr, gateways)
+        row = _route(entry, vr, gateways, links, matched_links)
         if row is None:
             continue
         key = row["prefix"], row["next_hop"]
         check(key not in seen and len(rows) < MAX_ROUTES)
         seen.add(key)
         rows.append(dict(row, device=client.device, observed_at=stamp))
+    check(
+        matched_links == links.keys(),
+        "Association inter-VSYS sans route active correspondante.",
+    )
     check(rows, "Aucune route active.")
     return rows

@@ -8,7 +8,15 @@
     "ADC-01",
     "Transit-X",
     "FG-LAN",
-    "FG-DMZ"
+    "FG-DMZ",
+    "PA-Users",
+    "PA-Apps",
+    "F5-RD10",
+    "F5-RD0",
+    "F5-RD20",
+    "CORE-ECMP",
+    "FW-Est",
+    "FW-Ouest"
   ],
   "routes": [
     {
@@ -122,6 +130,69 @@
       "device": "FG-DMZ",
       "prefix": "198.18.2.0/24",
       "next_hop": null
+    },
+    {
+      "device": "PA-Users",
+      "prefix": "198.18.11.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "PA-Users",
+      "prefix": "198.18.12.0/24",
+      "next_hop": "PA-Apps",
+      "context_link": "vr-users → vr-apps",
+      "source_zone": "ext-apps",
+      "target_zone": "ext-users",
+      "protocol": "static"
+    },
+    {
+      "device": "PA-Apps",
+      "prefix": "198.18.12.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "F5-RD10",
+      "prefix": "198.18.21.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "F5-RD0",
+      "prefix": "198.18.22.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "F5-RD20",
+      "prefix": "198.18.22.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "CORE-ECMP",
+      "prefix": "2001:db8:31::/64",
+      "next_hop": null
+    },
+    {
+      "device": "CORE-ECMP",
+      "prefix": "2001:db8:32::/64",
+      "next_hop": "FW-Est",
+      "protocol": "ospf",
+      "observed_at": "2026-12-30T08:00:00Z"
+    },
+    {
+      "device": "FW-Est",
+      "prefix": "2001:db8:32::/64",
+      "next_hop": null
+    },
+    {
+      "device": "CORE-ECMP",
+      "prefix": "2001:db8:32::/64",
+      "next_hop": "FW-Ouest",
+      "protocol": "ospf",
+      "observed_at": "2026-12-30T08:00:00Z"
+    },
+    {
+      "device": "FW-Ouest",
+      "prefix": "2001:db8:32::/64",
+      "next_hop": null
     }
   ],
   "nat": [
@@ -223,6 +294,63 @@
       "pipeline": "fortigate_central_nat",
       "vdom": "DMZ",
       "chassis": "FG-LAB"
+    },
+    "PA-Users": {
+      "kind": "firewall",
+      "filter": "rules",
+      "technology": "palo-alto-panos",
+      "chassis": "PA-LAB",
+      "vsys": "vsys1",
+      "virtual_router": "vr-users",
+      "from_zone": "users",
+      "to_zone": "ext-apps"
+    },
+    "PA-Apps": {
+      "kind": "firewall",
+      "filter": "rules",
+      "technology": "palo-alto-panos",
+      "chassis": "PA-LAB",
+      "vsys": "vsys2",
+      "virtual_router": "vr-apps",
+      "from_zone": "ext-users",
+      "to_zone": "apps"
+    },
+    "F5-RD10": {
+      "kind": "bigip",
+      "filter": "none",
+      "technology": "f5-bigip-ltm",
+      "chassis": "LTM-LAB",
+      "route_domain": 10,
+      "strict_isolation": true,
+      "parent": "F5-RD0"
+    },
+    "F5-RD0": {
+      "kind": "bigip",
+      "filter": "none",
+      "technology": "f5-bigip-ltm",
+      "chassis": "LTM-LAB",
+      "route_domain": 0,
+      "strict_isolation": true
+    },
+    "F5-RD20": {
+      "kind": "bigip",
+      "filter": "none",
+      "technology": "f5-bigip-ltm",
+      "chassis": "LTM-LAB",
+      "route_domain": 20,
+      "strict_isolation": true
+    },
+    "CORE-ECMP": {
+      "kind": "router",
+      "filter": "none"
+    },
+    "FW-Est": {
+      "kind": "firewall",
+      "filter": "rules"
+    },
+    "FW-Ouest": {
+      "kind": "firewall",
+      "filter": "rules"
     }
   },
   "virtuals": [
@@ -243,6 +371,37 @@
           "ip": "10.91.0.9",
           "port": 8443,
           "state": "down"
+        }
+      ]
+    },
+    {
+      "device": "F5-RD10",
+      "id": "portal",
+      "vip": "198.18.23.10",
+      "port": 443,
+      "proto": "tcp",
+      "pool": "pool-portal",
+      "members": [
+        {
+          "ip": "198.18.22.8",
+          "port": 8443,
+          "state": "up"
+        }
+      ]
+    },
+    {
+      "device": "F5-RD10",
+      "id": "private",
+      "vip": "198.18.23.20",
+      "port": 443,
+      "proto": "tcp",
+      "pool": "pool-private",
+      "members": [
+        {
+          "ip": "198.18.22.8",
+          "port": 8443,
+          "state": "up",
+          "route_domain": 20
         }
       ]
     }

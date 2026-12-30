@@ -34,5 +34,10 @@
   {"device":"FW-LYS-01","id":"LYS-EX","src":"100.64.1.0/24","dst":"192.0.2.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
   {"device":"FG-LAN","id":"WEB-LAN","origin":{"vendor":"FortiGate","number":"201","ref":"WEB-LAN"},"src":"198.18.1.0/24","dst":"198.18.2.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
   {"device":"FG-DMZ","id":"WEB-DMZ","origin":{"vendor":"FortiGate","number":"412","ref":"WEB-DMZ"},"src":"198.18.1.0/24","dst":"198.18.2.10","proto":"tcp","port":"443","action":"deny","enabled":true,"log":true,"owner":"Réseau"},
+  {"device":"PA-Users","id":"users-web","origin":{"vendor":"PAN-OS","ref":"users-web"},"src":"198.18.11.0/24","dst":"198.18.12.0/24","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
+  {"device":"PA-Apps","id":"apps-web","origin":{"vendor":"PAN-OS","ref":"apps-web"},"src":"198.18.11.0/24","dst":"198.18.12.10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
+  {"device":"PA-Apps","id":"apps-admin","origin":{"vendor":"PAN-OS","ref":"apps-admin"},"src":"198.18.11.0/24","dst":"198.18.12.20","proto":"tcp","port":"443","action":"deny","enabled":true,"log":true,"owner":"Réseau"},
+  {"device":"FW-Est","id":"WEB-Est","src":"2001:db8:31::/64","dst":"2001:db8:32::10","proto":"tcp","port":"443","action":"allow","enabled":true,"log":true,"owner":"Réseau"},
+  {"device":"FW-Ouest","id":"WEB-Ouest","src":"2001:db8:31::/64","dst":"2001:db8:32::10","proto":"tcp","port":"443","action":"deny","enabled":true,"log":true,"owner":"Réseau"},
   {"device":"FW-LYS-01","id":"LYS-010","origin":{"vendor":"Check Point","number":"38","ref":"LYS-010"},"src":"any","dst":"any","proto":"any","port":"any","action":"deny","enabled":true,"log":true,"owner":"Équipe Sécurité"}
 ]

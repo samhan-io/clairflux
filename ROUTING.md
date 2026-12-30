@@ -4,7 +4,7 @@ ClairFlux utilise une topologie JSON déclarée pour suivre un flux à travers p
 
 ## Carte interactive
 
-[Essayer les neuf scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les deux derniers présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate.
+[Essayer les quatorze scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les scénarios suivants présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate, le [routage entre contextes](docs/contextes.md) puis [plusieurs chemins IPv6](docs/multipath.md).
 
 - **Chemin** suit chaque passage, même en cas de boucle. Les flèches indiquent la progression calculée. Les encadrés affichent la règle, les traductions et la route. Le rouge signale un refus et l’orange une incertitude ou un arrêt du calcul. Le segment pointillé ne confirme aucune connectivité.
 - **Topologie** replace le chemin dans l’inventaire actif. Les couches NAT et VIP et Politiques révèlent des liens supplémentaires. Une route propre à une demande ne figure que dans sa vue Chemin tant qu’elle reste en attente.
@@ -56,7 +56,7 @@ Les règles et traductions peuvent porter une référence facultative telle que 
 
 1. Appliquer le DNAT correspondant, le cas échéant.
 2. Évaluer les règles actives de l’équipement dans l’ordre de la politique avec le flux obtenu. La première règle qui correspond décide. Le filtrage refuse le flux en l’absence de règle correspondante.
-3. Sélectionner la route qui couvre la destination avec le préfixe le plus long. Des prochains sauts différents pour le même meilleur préfixe arrêtent le parcours. Des routes strictement identiques sont dédupliquées.
+3. Sélectionner la route qui couvre la destination avec le préfixe le plus long. Des prochains sauts différents pour le meilleur préfixe arrêtent le parcours simple. Activer **Tous les chemins** pour explorer les branches concurrentes. Des routes strictement identiques sont dédupliquées.
 4. Appliquer le SNAT correspondant, le cas échéant.
 5. Si le réseau est déclaré directement connecté, terminer le parcours. Si un prochain saut est renseigné, reprendre au premier point sur cet équipement.
 

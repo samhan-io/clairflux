@@ -34,7 +34,10 @@ function mountMap(form, nodes, edges, renderPath) {
       h = canvas.clientHeight;
     const top = 0;
     const scale = Math.min(w / draw.width, (h - top) / draw.height, 1.45);
-    const k = whole ? scale : Math.max(scale, Math.min(w / 440, 0.84));
+    const k =
+      whole || (active() && w >= draw.width * 0.84)
+        ? scale
+        : Math.max(scale, Math.min(w / 440, 0.84));
     pose = {
       x: Math.max(0, (w - k * draw.width) / 2),
       y: top + Math.max(0, (h - top - k * draw.height) / 2),
@@ -65,6 +68,12 @@ function mountMap(form, nodes, edges, renderPath) {
     apply();
   }
   function status(r) {
+    const known = {
+      loop: "Boucle",
+      no_route: "Route absente",
+      no_member: "Pool indisponible",
+    };
+    if (Object.hasOwn(known, r.status)) return known[r.status];
     return r.status === "denied"
       ? "Bloqué"
       : r.status === "delivered"
@@ -75,42 +84,106 @@ function mountMap(form, nodes, edges, renderPath) {
     mode = view;
     const r = active(),
       network = !r;
+    const options = $("#path-options");
+    const resultSet = model?.sets?.[network ? model.lastView : view];
+    options.hidden = !resultSet;
+    if (resultSet) {
+      const count = resultSet.paths.length;
+      const warning = resultSet.truncated
+        ? "Limite atteinte · exploration partielle"
+        : !resultSet.complete
+          ? "Résultats indéterminés"
+          : "";
+      const selected = model.selected[network ? model.lastView : view];
+      options.innerHTML = `<p>${count} chemin${count > 1 ? "s" : ""} exploré${count > 1 ? "s" : ""}${warning ? " · " + warning : ""}</p><div class="path-choices">${resultSet.paths
+        .map((path, i) => {
+          const labels = path.hops.map((h) => {
+            const member =
+              h.virtual?.member ??
+              (h.virtual && h.candidates?.[0]?.ip ? h.candidates[0] : null);
+            return (
+              h.device +
+              (member
+                ? " (" +
+                  member.ip +
+                  " · " +
+                  member.port +
+                  (member.route_domain !== undefined
+                    ? " · RD " + member.route_domain
+                    : "") +
+                  ")"
+                : "") +
+              (h.context_link?.blocked ? " → " + h.context_link.to : "")
+            );
+          });
+          return `<button type="button" data-branch="${i}" data-outcome="${esc(path.status)}" aria-pressed="${i === selected}"><b>${i + 1} · ${status(path)}</b> ${esc(labels.join(" → "))}</button>`;
+        })
+        .join("")}</div>`;
+      for (const button of options.querySelectorAll("[data-branch]"))
+        button.onclick = () => {
+          const key = mode === "network" ? model.lastView : mode;
+          model.selected[key] = Number(button.dataset.branch);
+          model[key] = model.sets[key].paths[model.selected[key]];
+          showMap(key);
+        };
+    }
     draw = network
       ? drawOverview(nodes, edges, types())
       : drawTrace(r, $("#walk").checked);
     viewport.innerHTML = draw.html;
     // Seules les routes effectivement empruntées sont surlignées dans l’inventaire.
     if (network && model) {
-      const path = model[model.lastView];
-      const byName = new Map(path.hops.map((h, i) => [h.device, i]));
-      for (const el of viewport.querySelectorAll(".device-node")) {
-        const index = byName.get(nodes[el.dataset.node].label);
-        if (index === undefined) continue;
-        el.classList.add("crossed");
-        if (index === path.hops.length - 1 && path.status !== "delivered")
-          el.classList.add(path.status === "denied" ? "blocked" : "uncertain");
+      // Indexer les branches une fois, même si plusieurs préfixes visent le même pair.
+      const paths = resultSet?.paths || [model[model.lastView]];
+      const crossed = new Set(),
+        stops = new Map(),
+        used = new Map();
+      for (const path of paths) {
+        for (const h of path.hops) {
+          crossed.add(h.device);
+          if (h.context_link && h.context_link.reason !== "route") {
+            used.set(
+              JSON.stringify([
+                h.device,
+                h.context_link.reason,
+                h.context_link.next_hop,
+              ]),
+              h.context_link.blocked ? "blocked" : "traversed",
+            );
+          } else if (h.route) {
+            used.set(
+              JSON.stringify([h.device, h.route.prefix, h.route.next_hop]),
+              h.context_link?.blocked ? "blocked" : "traversed",
+            );
+          }
+        }
+        const last = path.hops.at(-1)?.device;
+        if (
+          last &&
+          path.status !== "delivered" &&
+          stops.get(last) !== "blocked"
+        )
+          stops.set(last, path.status === "denied" ? "blocked" : "uncertain");
       }
-      const used = new Set(
-        path.hops
-          .filter((h) => h.route)
-          .map((h) =>
-            JSON.stringify([h.device, h.route.prefix, h.route.next_hop]),
-          ),
-      );
+      for (const el of viewport.querySelectorAll(".device-node")) {
+        const name = nodes[el.dataset.node].label;
+        if (crossed.has(name)) el.classList.add("crossed");
+        if (stops.has(name)) el.classList.add(stops.get(name));
+      }
       for (const edge of viewport.querySelectorAll(".edge-route")) {
         const from = nodes[edge.dataset.from],
-          to = nodes[edge.dataset.to];
-        const prefix = edges[edge.dataset.edge].label;
-        if (
-          used.has(
-            JSON.stringify([
-              from.label,
-              prefix,
-              to.type === "device" ? to.label : null,
-            ]),
-          )
-        )
-          edge.classList.add("traversed");
+          to = nodes[edge.dataset.to],
+          item = edges[edge.dataset.edge];
+        const prefix =
+          item.reason && item.reason !== "route" ? item.reason : item.label;
+        const highlight = used.get(
+          JSON.stringify([
+            from.label,
+            prefix,
+            to.type === "device" ? to.label : null,
+          ]),
+        );
+        if (highlight) edge.classList.add(highlight);
       }
     } else if (!network) model.lastView = view;
     canvas.dataset.status = network ? "overview" : r.status;
@@ -139,7 +212,8 @@ function mountMap(form, nodes, edges, renderPath) {
     );
     info.textContent = network
       ? model
-        ? "Trajet surligné · sélectionnez un nœud pour isoler ses liens."
+        ? (resultSet ? "Chemins surlignés" : "Trajet surligné") +
+          " · sélectionnez un nœud pour isoler ses liens."
         : "Sélectionnez un nœud pour isoler ses liens."
       : r.message;
     if (!devices.length)
@@ -149,6 +223,10 @@ function mountMap(form, nodes, edges, renderPath) {
     set("#map-count", "");
     $("#map-inspect").hidden = true;
     tabs.hidden = !model?.future;
+    if (model?.future) {
+      set("#path-active", "Active · " + status(model.current));
+      set("#path-future", "Demande · " + status(model.future));
+    }
     for (const b of tabs.querySelectorAll("button"))
       b.setAttribute("aria-pressed", b.dataset.view === view);
     $("#map-detail").hidden = network;
@@ -294,6 +372,7 @@ function mountMap(form, nodes, edges, renderPath) {
         version: state.current,
         view: mode,
         result: active(),
+        ...(model.sets ? { branches: model.sets } : {}),
       },
       "chemin-" + state.current,
     );
@@ -311,20 +390,38 @@ function mountMap(form, nodes, edges, renderPath) {
     const query = Object.fromEntries(
       [...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]),
     );
+    if (form.querySelector('[name="multipath"]')?.checked)
+      query.multipath = true;
+    else delete query.multipath;
     const base = state.current;
     const current = await api("trace", { ...query, candidate: null, base });
     const future = query.candidate
       ? await api("trace", { ...query, base })
       : null;
     if (id !== request || !form.isConnected) return;
-    model = { current, future, query };
-    if (future) {
-      set("#path-active", "Active · " + status(current));
-      set("#path-future", "Demande · " + status(future));
-    }
+    // Une limite de calcul peut interrompre même la toute première branche.
+    const firstPath = (set) =>
+      set.paths[0] || {
+        hops: [],
+        flow: query,
+        status: "budget",
+        message:
+          "Aucun chemin terminé dans le budget de calcul. Précisez le départ ou réduisez la topologie.",
+      };
+    const sets = query.multipath ? { current, future } : null;
+    model = {
+      current: sets ? firstPath(current) : current,
+      future: sets && future ? firstPath(future) : future,
+      query,
+      sets,
+      selected: { current: 0, future: 0 },
+    };
+
     showMap("current");
     if (e.isTrusted && matchMedia("(max-width: 760px)").matches && e.submitter)
-      $("#map-stage").scrollIntoView({ block: "start" });
+      $(sets ? "#path-options" : "#map-stage").scrollIntoView({
+        block: "start",
+      });
   };
   showMap("network");
   const observer = new ResizeObserver(() => {

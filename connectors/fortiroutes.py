@@ -3,6 +3,7 @@
 
 import json
 import re
+from collections import defaultdict
 from datetime import UTC, datetime
 from ipaddress import ip_network
 from urllib.parse import urlencode
@@ -20,10 +21,13 @@ PROTOCOLS = {
     "ospf": "ospf",
     "isis": "isis",
 }
+ECMP_ATTRIBUTES = ("distance", "metric", "priority")
 
 
 def _options(options, device):
-    fields(options, "gateways", "vdom families vdom_links")
+    fields(options, "gateways", "vdom families vdom_links ecmp")
+    ecmp = options.get("ecmp", False)
+    check(type(ecmp) is bool, "L’option ecmp doit être booléenne.")
     vdom = options.get("vdom", "root")
     check(
         isinstance(vdom, str)
@@ -54,7 +58,7 @@ def _options(options, device):
             and peer != device,
             "Association inter-VDOM invalide.",
         )
-    return vdom, families, fib._mapping(gateways, names, device), links
+    return vdom, families, fib._mapping(gateways, names, device), links, ecmp
 
 
 def _snapshot(client, vdom, family, headers):
@@ -164,9 +168,42 @@ def _route(row, family, names, links):
     return str(prefix), protocol, target, None
 
 
+def _validate_ecmp(prefix, members, enabled, family):
+    """Conserver uniquement les groupes dont les attributs prouvent l’égalité."""
+    if len(members) == 1:
+        return
+    check(enabled, f"Plusieurs chemins pour le préfixe {prefix}.")
+    signatures = set()
+    targets = set()
+    gateways = set()
+    for row, protocol, target in members:
+        check(
+            protocol not in {"connected", "vdom_transit"}
+            and target is not None
+            and all(key in row for key in ECMP_ATTRIBUTES),
+            f"Attributs ECMP incomplets pour {prefix}.",
+        )
+        signatures.add((protocol, *(row[key] for key in ECMP_ATTRIBUTES)))
+        address = fib._address(row["gateway"], family)
+        check(
+            not address.is_unspecified, f"Passerelle ECMP non renseignée pour {prefix}."
+        )
+        key = (
+            address,
+            row["interface"] if family == 6 and address.is_link_local else None,
+        )
+        check(
+            target not in targets and key not in gateways,
+            f"Prochains sauts ECMP non distincts pour {prefix}.",
+        )
+        targets.add(target)
+        gateways.add(key)
+    check(len(signatures) == 1, f"Protocoles ou coûts ECMP différents pour {prefix}.")
+
+
 def fetch(client, options):
     """Retourner un relevé valide par famille, ou échouer sans résultat partiel."""
-    vdom, families, names, links = _options(options, client.device)
+    vdom, families, names, links, ecmp = _options(options, client.device)
     check(
         isinstance(client.secret, str)
         and re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", client.secret),
@@ -174,7 +211,6 @@ def fetch(client, options):
     )
     headers = {"Accept": "application/json", "Authorization": f"Bearer {client.secret}"}
     routes = []
-    seen = set()
     serials = set()
     for family in families:
         rows, stamp, serial = _snapshot(client, vdom, family, headers)
@@ -188,15 +224,15 @@ def fetch(client, options):
         check(
             len(routes) + len(rows) <= routing.MAX_ROUTES, "Limite de routes dépassée."
         )
+        groups = defaultdict(list)
         for index, row in enumerate(rows, 1):
             try:
                 prefix, protocol, target, link = _route(row, family, names, links)
-                check(prefix not in seen, "Plusieurs chemins pour le même préfixe.")
             except ValueError as error:
                 raise ValueError(
                     f"Route FortiOS IPv{family} n°{index} : {error}"
                 ) from None
-            seen.add(prefix)
+            groups[prefix].append((row, protocol, target))
             result = {
                 "device": client.device,
                 "prefix": prefix,
@@ -207,4 +243,6 @@ def fetch(client, options):
             if link is not None:
                 result["vdom_link"] = link
             routes.append(result)
+        for prefix, members in groups.items():
+            _validate_ecmp(prefix, members, ecmp, family)
     return routes

@@ -64,7 +64,10 @@ async function api(route, body = {}) {
   if (window.preview) {
     const sample = window.preview;
     if (route === "session" || route === "state") return sample[route];
-    if (route === "trace") return sample.samples[body.scenario];
+    if (route === "trace")
+      return (body.multipath ? sample.alternatives : sample.samples)[
+        body.scenario
+      ];
     if (route === "review") return sample.reviews[body.id];
     const record = sample.samples[body.device + "/" + body.port];
     if (
@@ -519,7 +522,7 @@ function mapping() {
   content.innerHTML = `<section id="map-shell">
 <div id="map-query">
 <form id="trace-form">
-<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label></div>
+<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label></div>
 <div class="flow-band">
 <label>IP source<input name="src" required value="10.10.1.5" autocomplete="off"></label>
 <label>Port source<input name="src_port" type="number" min="1" max="65535" placeholder="Optionnel"></label>
@@ -528,7 +531,7 @@ function mapping() {
 <label>Port cible<input name="port" type="number" min="1" max="65535" required value="443"></label>
 <label>Protocole<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
 <button class="primary">Tracer le chemin</button></div></form></div>
-<div id="map-stage"><div class="map-bar">
+<div id="path-options" hidden></div><div id="map-stage"><div class="map-bar">
 <div class="switcher"><button id="map-overview">Topologie</button><button id="map-path">Chemin</button></div>
 <div class="map-top"><span id="map-summary"></span><label id="walk-toggle"><input type="checkbox" id="walk"> Étapes internes</label><div id="map-layers"><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat"> NAT et VIP</label><label><input type="checkbox" data-map-type="policy"> Politiques</label></div>
 <div id="path-tabs" class="switcher" hidden><button data-view="current" id="path-active">Active</button><button data-view="future" id="path-future">Demande</button></div></div>
@@ -552,6 +555,7 @@ function mapping() {
         n.type === "device"
           ? [
               state.topology.profiles[n.label]?.technology,
+              ...contextProfile(state.topology.profiles[n.label] || {}),
               state.topology.profiles[n.label]?.model,
               state.topology.profiles[n.label]?.version,
             ]
@@ -568,7 +572,11 @@ function mapping() {
       esc(e.source),
       esc(e.target),
       esc(e.type),
-      esc(e.label || "—"),
+      esc(
+        [e.label, e.context_link, e.source_zone, e.target_zone]
+          .filter(Boolean)
+          .join(" · ") || "—",
+      ),
     ]),
   )}
   </details>${warnings.length ? `<div class="section-copy"><h2>Points à vérifier</h2>${warnings.map((w) => `<p>${esc(w.device || "")} · ${esc(w.message)}</p>`).join("")}</div>` : ""}</section>
@@ -593,6 +601,11 @@ function mapping() {
       ["Refus HTTPS explicite · Lyon", "10.50.7.7", "10.20.99.2", ""],
       ["FortiGate · Central NAT", "10.10.8.5", "198.51.100.40", ""],
       ["Inter-VDOM · LAN → DMZ", "198.18.1.5", "198.18.2.10", ""],
+      ["Inter-VSYS · Web autorisé", "198.18.11.5", "198.18.12.10", ""],
+      ["Inter-VSYS · Admin refusé", "198.18.11.5", "198.18.12.20", ""],
+      ["BIG-IP · RD 10 → parent 0", "198.18.21.5", "198.18.23.10", ""],
+      ["BIG-IP · RD 10 → 20 isolé", "198.18.21.5", "198.18.23.20", ""],
+      ["ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""],
     ];
     $("#trace-context").insertAdjacentHTML(
       "afterbegin",
@@ -600,6 +613,7 @@ function mapping() {
     );
     f.scenario.onchange = () => {
       const [, source, target, port] = scenarios[f.scenario.selectedIndex];
+      if (f.scenario.value.startsWith("ECMP ")) f.multipath.checked = true;
       f.src.value = source;
       f.dst.value = target;
       f.src_port.value = port;
@@ -608,6 +622,18 @@ function mapping() {
       f.port.value = "443";
       $("#trace-result").replaceChildren();
     };
+    const sample = new Map([
+      ["#carte/vsys", "Inter-VSYS · Web autorisé"],
+      ["#carte/vsys-refus", "Inter-VSYS · Admin refusé"],
+      ["#carte/parent", "BIG-IP · RD 10 → parent 0"],
+      ["#carte/isolation", "BIG-IP · RD 10 → 20 isolé"],
+      ["#carte/ecmp", "ECMP IPv6 · Est et Ouest"],
+    ]).get(location.hash);
+    if (sample && scenarios.some(([label]) => label === sample)) {
+      f.scenario.value = sample;
+      f.scenario.onchange();
+      $("#walk").checked = true;
+    }
     if (window.preview)
       for (const name of ["device", "src", "dst", "src_port", "proto", "port"])
         f[name].disabled = true;
@@ -634,17 +660,19 @@ function mapping() {
       .map((hop, i) => {
         const rule = hop.policy,
           route = hop.route;
-        const verdict = rule
-          ? chip(
-              rule.action === "allow" ? "Autorisé" : "Refusé",
-              rule.action === "allow" ? "good" : "high",
-            )
-          : "";
+        const verdict = hop.context_link?.blocked
+          ? chip("Isolation stricte", "high")
+          : rule
+            ? chip(
+                rule.action === "allow" ? "Autorisé" : "Refusé",
+                rule.action === "allow" ? "good" : "high",
+              )
+            : "";
         return `<article class="hop"><h3>${i + 1} · ${esc(hop.device)} · ${esc(kinds[hop.profile.kind])} ${verdict}</h3>
         ${hop.profile.technology ? "<p>" + esc([hop.profile.label || hop.profile.technology, hop.profile.model, hop.profile.version].filter(Boolean).join(" · ")) + "</p>" : ""}
         ${hop.profile.filter === "none" ? "<p>Transit déclaré sans filtrage</p>" : ""}
         <p>Entrée · <code>${flow(hop.input)}</code></p>
-        <p>${esc(walkProfile(hop))} ${hop.profile.vdom ? esc(hop.profile.chassis + " · VDOM " + hop.profile.vdom) : ""}</p>
+        <p>${esc(walkProfile(hop))} ${esc(contextProfile(hop.profile).join(" · "))}</p>
         ${packetSteps(hop, true)
           .map(
             (step) =>
@@ -672,7 +700,7 @@ function topologyEditor() {
   const editor = form.elements.text;
   form.insertAdjacentHTML(
     "afterbegin",
-    '<details><summary>Ajouter un équipement du catalogue</summary><label>Technologie<select id="catalog"></select></label><p id="versions"></p><label>Identifiant<input id="asset"></label><label>Modèle<input id="model"></label><label>Version installée<input id="release"></label><button type="button" id="insert">Ajouter au JSON</button></details>',
+    '<details><summary>Ajouter un équipement du catalogue</summary><label>Technologie<select id="catalog"></select></label><p id="versions"></p><label>Identifiant<input id="asset"></label><label>Modèle<input id="model"></label><label>Version installée<input id="release"></label><div id="context-fields"></div><button type="button" id="insert">Ajouter au JSON</button></details>',
   );
   fetch("/targets.json")
     .then((r) => r.json())
@@ -682,6 +710,19 @@ function topologyEditor() {
       for (const item of items)
         select.add(new Option(item.vendor + " · " + item.product, item.id));
       select.onchange = () => {
+        const id = select.value;
+        const fields = {
+          "palo-alto-panos":
+            '<label>VSYS<input id="vsys"></label><label>Virtual Router<input id="virtual_router"></label><label>Zone d’entrée<input id="from_zone"></label><label>Zone de sortie<input id="to_zone"></label>',
+          "f5-bigip-ltm":
+            '<label>Route Domain<input id="route_domain" type="number" min="0" max="65534"></label><label>Identifiant du parent éventuel<input id="parent"></label><label><input id="strict_isolation" type="checkbox" checked> Isolation stricte</label>',
+          "fortinet-fortigate": '<label>VDOM<input id="vdom"></label>',
+        }[id];
+        $("#context-fields").innerHTML = fields
+          ? '<details><summary>Contexte logique facultatif</summary><label>Châssis<input id="chassis"></label>' +
+            fields +
+            "</details>"
+          : "";
         $("#versions").textContent =
           "Versions visées, non qualifiées · " +
           items[select.selectedIndex].versions;
@@ -706,6 +747,33 @@ function topologyEditor() {
             filter: "unknown",
             label: row.vendor + " · " + row.product,
           };
+          const scope = {};
+          for (const input of document.querySelectorAll(
+            "#context-fields input:not([type=checkbox])",
+          )) {
+            if (input.value.trim()) scope[input.id] = input.value.trim();
+          }
+          if (Object.keys(scope).length) {
+            if (!scope.chassis)
+              throw Error("Renseignez le châssis du contexte.");
+            if ($("#vsys")) {
+              if (
+                !scope.vsys ||
+                !scope.virtual_router ||
+                Boolean(scope.from_zone) !== Boolean(scope.to_zone)
+              )
+                throw Error(
+                  "Indiquez le VSYS, le Virtual Router et, si nécessaire, les deux zones.",
+                );
+              profile.filter = "rules";
+            } else if ($("#route_domain")) {
+              if (!scope.route_domain || !$("#route_domain").checkValidity())
+                throw Error("Route Domain attendu entre 0 et 65534.");
+              scope.route_domain = Number(scope.route_domain);
+              scope.strict_isolation = $("#strict_isolation").checked;
+            } else if (!scope.vdom) throw Error("Renseignez le VDOM.");
+            Object.assign(profile, scope);
+          }
           if ($("#model").value.trim())
             profile.model = $("#model").value.trim();
           if ($("#release").value.trim())
@@ -831,4 +899,4 @@ $("#logout").onclick = async () => {
   await api("logout");
   await refresh(0);
 };
-refresh(location.hash === "#carte" ? 6 : 0);
+refresh(/^#carte(?:\/|$)/.test(location.hash) ? 6 : 0);

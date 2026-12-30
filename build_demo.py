@@ -61,24 +61,30 @@ def snapshot():
                 ("Refus HTTPS explicite · Lyon", "10.50.7.7", "10.20.99.2", ""),
                 ("FortiGate · Central NAT", "10.10.8.5", "198.51.100.40", ""),
                 ("Inter-VDOM · LAN → DMZ", "198.18.1.5", "198.18.2.10", ""),
+                ("Inter-VSYS · Web autorisé", "198.18.11.5", "198.18.12.10", ""),
+                ("Inter-VSYS · Admin refusé", "198.18.11.5", "198.18.12.20", ""),
+                ("BIG-IP · RD 10 → parent 0", "198.18.21.5", "198.18.23.10", ""),
+                ("BIG-IP · RD 10 → 20 isolé", "198.18.21.5", "198.18.23.20", ""),
+                ("ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""),
             ]
         )
+        alternatives = {}
         for label, src, dst, sport in scenarios:
-            samples[label] = api(
-                db,
-                "trace",
-                {
-                    "base": 1,
-                    "device": "",
-                    "src": src,
-                    "dst": dst,
-                    "src_port": sport,
-                    "proto": "tcp",
-                    "port": "443",
-                },
-                **viewer,
+            query = {
+                "base": 1,
+                "device": "",
+                "src": src,
+                "dst": dst,
+                "src_port": sport,
+                "proto": "tcp",
+                "port": "443",
+            }
+            samples[label] = api(db, "trace", query, **viewer)
+            alternatives[label] = api(
+                db, "trace", {**query, "multipath": True}, **viewer
             )
         return {
+            "alternatives": alternatives,
             "scenarios": scenarios,
             "session": viewer,
             "state": state,

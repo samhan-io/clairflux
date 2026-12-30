@@ -92,12 +92,16 @@ def submit(database, account, kind, device, text):
     return submit_rows(database, account, kind, device, incoming)
 
 
-def submit_rows(database, account, kind, device, incoming, *, vdom=None):
+def submit_rows(
+    database, account, kind, device, incoming, *, vdom=None, pan_options=None
+):
     """Le serveur revalide chaque règle. Une collecte ne peut jamais décider."""
     incoming = app.engine.normalize(incoming)
     if not incoming or any(row["device"] != device for row in incoming):
         raise ValueError("Équipement incohérent.")
-    return submit_change(database, account, kind, device, incoming, vdom=vdom)
+    return submit_change(
+        database, account, kind, device, incoming, vdom=vdom, pan_options=pan_options
+    )
 
 
 def submit_change(
@@ -111,6 +115,9 @@ def submit_change(
     route_driver=None,
     snapshot=False,
     vdom=None,
+    pan_options=None,
+    virtual_router=None,
+    domains=None,
 ):
     """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
@@ -129,9 +136,39 @@ def submit_change(
             raise PermissionError
         active, base = app.fetch(db)
         previous = app.topology_for(db, base, active)
-        expected = previous["profiles"].get(device, {}).get("vdom")
+        profile = previous["profiles"].get(device, {})
+        expected = profile.get("vdom")
         if expected and vdom is not None and expected != vdom:
             raise ValueError("Le VDOM demandé ne correspond pas au contexte déclaré.")
+        if (
+            virtual_router is not None
+            and "vsys" in profile
+            and virtual_router != profile["virtual_router"]
+        ):
+            raise ValueError("Le Virtual Router ne correspond pas au contexte déclaré.")
+        if pan_options is not None and "vsys" in profile:
+            if pan_options.get("vsys", "vsys1") != profile["vsys"]:
+                raise ValueError(
+                    "Le VSYS demandé ne correspond pas au contexte déclaré."
+                )
+            # La projection zonée et les règles font l’objet de la même revue.
+            # Une liaison existante incompatible sera refusée par le moteur.
+            zones = {
+                k: pan_options[k] for k in ("from_zone", "to_zone") if k in pan_options
+            }
+            if "from_zone" in profile and any(
+                profile[k] != zones.get(k) for k in ("from_zone", "to_zone")
+            ):
+                raise ValueError("Paire de zones différente de la projection déclarée.")
+            if zones:
+                incoming = {
+                    "profile": {**profile, **zones},
+                    "rules": [
+                        {k: v for k, v in row.items() if k != "device"}
+                        for row in incoming
+                    ],
+                }
+                snapshot = True
         proposal = "json"
         if snapshot:
             target, topology = inventory.merge(active, previous, device, incoming)
@@ -145,15 +182,36 @@ def submit_change(
         elif ltm:
             proposal = "topology"
             target = active
+            discovered = incoming.get("profile", {})
+            # Contrôler aussi les pairs déclarés, en particulier le parent.
+            for number, peer in (domains or {}).items():
+                if peer == device:
+                    continue
+                other = previous["profiles"].get(peer, {})
+                if other.get("route_domain") != int(number) or other.get(
+                    "chassis"
+                ) != discovered.get("chassis"):
+                    raise ValueError(
+                        "Association de Route Domain incompatible avec l’inventaire."
+                    )
+            if "route_domain" in profile and any(
+                discovered.get(k) != profile[k] for k in ("chassis", "route_domain")
+            ):
+                raise ValueError(
+                    "Le Route Domain collecté ne correspond pas au profil."
+                )
+            updated_profile = dict(profile or {"kind": "bigip", "filter": "unknown"})
+            if discovered:
+                # L'absence de parent dans le relevé supprime une ancienne relation.
+                updated_profile.pop("parent", None)
+                updated_profile.update(discovered)
             ids = {v["id"] for v in incoming["virtuals"]}
             new = {
                 **previous,
                 "devices": sorted(set(previous["devices"]) | {device}),
                 "profiles": {
                     **previous["profiles"],
-                    device: previous["profiles"].get(
-                        device, {"kind": "bigip", "filter": "unknown"}
-                    ),
+                    device: updated_profile,
                 },
             }
             new["virtuals"] = [
@@ -179,7 +237,7 @@ def submit_change(
                 return {"status": "unchanged", "id": base}
             target = [r for r in active if r["device"] != device] + incoming
             topology = app.routing.normalize(previous, target)
-        if target == active and topology == previous:
+        if topology == previous and not app.diff(active, target):
             return {"status": "unchanged", "id": base}
 
         def signature(value):
@@ -277,6 +335,9 @@ def main():
                     client.device,
                     routes,
                     route_driver=args.kind,
+                    virtual_router=options.get("virtual_router")
+                    if args.kind == "panroutes"
+                    else None,
                     vdom=options.get("vdom", "root")
                     if args.kind == "fortiroutes"
                     else None,
@@ -294,6 +355,7 @@ def main():
                             client.device,
                             change,
                             ltm=True,
+                            domains=options.get("domains"),
                         )
                     )
                 )
@@ -308,6 +370,7 @@ def main():
                 vdom=options.get("vdom", "root")
                 if args.kind in ("fortigate", "fortimanager")
                 else None,
+                pan_options=options if args.kind == "panos" else None,
             )
             print(json.dumps({**result, "rules": len(rows)}))
             return

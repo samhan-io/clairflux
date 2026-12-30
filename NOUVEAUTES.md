@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.2 — Bêta du 30 décembre 2026
+
+- [Contextes réseau](docs/contextes.md) pour FortiGate, PAN-OS et BIG-IP. La carte et l’export identifient les passages autorisés ou bloqués.
+- [Tous les chemins](docs/multipath.md) pour les départs multiples, les prochains sauts au même préfixe et les membres de pool. Comparaison des branches et de leurs décisions dans l’inventaire et les demandes.
+- Collecte des liaisons PAN-OS déclarées et des Route Domains F5. Contrôle du contexte avant proposition. Quatorze exemples interactifs sur données fictives.
+
 ## 0.3.1 — Bêta du 30 décembre 2026
 
 - [Carte interactive](ROUTING.md) avec panneau de recherche, zoom, déplacement et inspection des équipements.

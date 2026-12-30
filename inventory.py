@@ -77,6 +77,9 @@ def replace_routes(topology, rules, device, routes, static_only):
             r["next_hop"],
             protocol(r),
             r.get("vdom_link"),
+            r.get("context_link"),
+            r.get("source_zone"),
+            r.get("target_zone"),
         )
 
     def family(r):

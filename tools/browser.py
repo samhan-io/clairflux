@@ -117,6 +117,45 @@ def explore(page):
     assert (
         "lan-dmz0" in scene.text_content() and "Policy ID 412" in scene.text_content()
     )
+    for index, status, texts in (
+        (9, "delivered", ("Inter-VSYS", "ext-apps", "ext-users", "apps-web")),
+        (10, "denied", ("Inter-VSYS", "apps-admin")),
+        (11, "delivered", ("RD 10", "RD 0", "198.18.22.8")),
+        (12, "denied", ("RD 10", "RD 20", "refusé")),
+    ):
+        page.locator("select[name=scenario]").select_option(index=index)
+        navigate(page, "Tracer le chemin")
+        page.locator(f"#map-canvas[data-status={status}]").wait_for()
+        content = scene.text_content()
+        for term in texts:
+            assert term in content, (index, term, content)
+    page.locator("select[name=scenario]").select_option(index=13)
+    assert page.locator("#multipath").is_checked()
+    navigate(page, "Tracer le chemin")
+    page.locator("[data-branch='1']").wait_for()
+    assert page.locator("[data-branch]").count() == 2
+    navigate(page, "Topologie")
+    assert scene.locator(".edge-route.traversed").count() == 3
+    page.locator("[data-branch][data-outcome=denied]").click()
+    page.locator("#map-canvas[data-status=denied]").wait_for()
+    assert "FW-Ouest" in scene.text_content()
+    with page.expect_download() as exported:
+        navigate(page, "Exporter le chemin")
+    packet = json.loads(exported.value.path().read_text(encoding="utf-8"))
+    assert packet["result"]["status"] == "denied"
+    assert len(packet["branches"]["current"]["paths"]) == 2
+    page.locator("[data-branch][data-outcome=delivered]").click()
+    assert "FW-Est" in scene.text_content()
+    page.locator("#multipath").uncheck()
+    navigate(page, "Tracer le chemin")
+    page.locator("#map-canvas[data-status=ambiguous_route]").wait_for()
+    assert page.locator("#path-options").is_hidden()
+    page.locator("select[name=scenario]").select_option(index=3)
+    page.locator("#multipath").check()
+    navigate(page, "Tracer le chemin")
+    page.locator("#path-options").get_by_text(
+        "Résultats indéterminés", exact=False
+    ).wait_for()
     navigate(page, "Conformité")
     with page.expect_download() as download:
         page.locator("#report-download").click()
@@ -171,6 +210,22 @@ def check():
             page.locator("#asset").fill("FG-01")
             navigate(page, "Ajouter au JSON")
             assert "fortinet-fortigate" in page.locator("dialog textarea").input_value()
+            for tech, fields in (
+                ("palo-alto-panos", {"vsys": "vsys3", "virtual_router": "core"}),
+                ("f5-bigip-ltm", {"route_domain": 0}),
+            ):
+                page.locator("#catalog").select_option(tech)
+                page.locator("#asset").fill(tech)
+                page.get_by_text("Contexte logique facultatif").click()
+                page.locator("#chassis").fill("lab-" + tech)
+                for key, value in fields.items():
+                    page.locator("#" + key).fill(str(value))
+                navigate(page, "Ajouter au JSON")
+                profile = json.loads(page.locator("dialog textarea").input_value())[
+                    "profiles"
+                ][tech]
+                for key, value in fields.items():
+                    assert profile[key] == value
             navigate(page, "Fermer")
             print("PASS mobile, catalogue et suivi de chemin")
         server = app.create_app(Path(tmp) / "server.sqlite", "http://127.0.0.1:19863")

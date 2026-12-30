@@ -8,7 +8,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from ipaddress import IPv4Address, IPv6Address, ip_address
 from pathlib import Path
+from time import monotonic
 
+import contexts
 import engine
 
 TARGETS = {
@@ -104,7 +106,6 @@ def _profiles(raw, devices, policy):
     if not isinstance(raw, dict) or raw.keys() - devices:
         raise ValueError("Équipement de profil inconnu.")
     profiles = {}
-    contexts = set()
     for device, node in raw.items():
         _object(
             node,
@@ -116,8 +117,7 @@ def _profiles(raw, devices, policy):
                 "version",
                 "model",
                 "pipeline",
-                "vdom",
-                "chassis",
+                *contexts.PROFILE_FIELDS,
             },
             {"kind"},
             "profile",
@@ -146,16 +146,7 @@ def _profiles(raw, devices, policy):
                 "Des règles existent sur un équipement déclaré sans filtrage."
             )
         profiles[device] = {"kind": kind, "filter": mode}
-        if "chassis" in node or "vdom" in node:
-            if node.get("technology") != "fortinet-fortigate" or kind != "firewall":
-                raise ValueError("Un VDOM exige un profil FortiGate.")
-            chassis = engine._label(node.get("chassis"), "chassis")
-            vdom = engine._label(node.get("vdom"), "vdom")
-            key = (chassis, vdom)
-            if key in contexts:
-                raise ValueError("VDOM dupliqué sur le même châssis.")
-            contexts.add(key)
-            profiles[device].update(chassis=chassis, vdom=vdom)
+        profiles[device].update(contexts.profile(node, kind, mode))
         if "pipeline" in node:
             if (
                 node["pipeline"] != "fortigate_central_nat"
@@ -181,6 +172,7 @@ def _profiles(raw, devices, policy):
 
 
 def _virtuals(entries, profiles):
+    domains = contexts.domain_index(profiles)
     result = []
     seen = set()
     for item in _rows(entries, 256, "virtuals"):
@@ -209,12 +201,23 @@ def _virtuals(entries, profiles):
         seen.add(key)
         members = []
         for m in _rows(item["members"], 128, "members"):
-            _object(m, {"ip", "port", "state"}, {"ip", "port", "state"}, "member")
+            _object(
+                m,
+                {"ip", "port", "state", "route_domain"},
+                {"ip", "port", "state"},
+                "member",
+            )
             address = engine._flow_address(m["ip"], "ip")
             if address.version != vip.version:
                 raise ValueError("VIP et membre de familles différentes.")
+            domain = {}
+            if "route_domain" in m:
+                number = contexts.domain_id(m["route_domain"])
+                contexts.domain_device(profiles, device, number, domains)
+                domain["route_domain"] = number
             members.append(
                 {
+                    **domain,
                     "ip": str(address),
                     "port": _flow_port(m["port"], "port"),
                     "state": engine._choice(
@@ -261,7 +264,12 @@ def _normalize(topology, policy):
     ):
         name = f"routes[{index}]"
         fields = {"device", "prefix", "next_hop"}
-        _object(row, fields | {"protocol", "observed_at", "vdom_link"}, fields, name)
+        _object(
+            row,
+            fields | {"protocol", "observed_at", *contexts.LINK_FIELDS},
+            fields,
+            name,
+        )
         device = engine._label(row["device"], f"{name}.device")
         prefix = str(engine._network(row["prefix"], f"{name}.prefix"))
         next_hop = row["next_hop"]
@@ -271,9 +279,12 @@ def _normalize(topology, policy):
             raise ValueError(
                 f"{name} référence un équipement absent de devices et de la politique."
             )
-        info = {}
-        if "vdom_link" in row:
-            info["vdom_link"] = engine._label(row["vdom_link"], "vdom_link")
+        info = {
+            key: engine._label(row[key], key)
+            for key in contexts.LINK_FIELDS
+            if key in row
+        }
+        link_signature = (tuple(info.items()), row.get("protocol") == "vdom_transit")
         if "protocol" in row:
             protocol = engine._choice(
                 row["protocol"],
@@ -297,9 +308,9 @@ def _normalize(topology, policy):
             routes.append(
                 {"device": device, "prefix": prefix, "next_hop": next_hop, **info}
             )
-            seen_routes[key] = info.get("vdom_link")
-        elif seen_routes[key] != info.get("vdom_link"):
-            raise ValueError("Liens VDOM différents pour une même route.")
+            seen_routes[key] = link_signature
+        elif seen_routes[key] != link_signature:
+            raise ValueError("Liens différents pour une même route.")
 
     nat = []
     seen_nat = set()
@@ -317,24 +328,7 @@ def _normalize(topology, policy):
         nat.append(entry)
         seen_nat.add(key)
     profiles = _profiles(topology.get("profiles", {}), devices, policy)
-    # Chaque contexte possède sa propre table et son propre espace de règles.
-    bindings = {}
-    for route in routes:
-        device = route["device"]
-        peer = route["next_hop"]
-        src = profiles.get(device, {})
-        dst = profiles.get(peer, {})
-        same = bool(src.get("chassis") and src["chassis"] == dst.get("chassis"))
-        if route.get("protocol") == "vdom_transit" and "vdom_link" not in route:
-            raise ValueError("Préfixe de transit sans lien inter-VDOM.")
-        if "vdom_link" in route:
-            if not same or device == peer:
-                raise ValueError("Lien inter-VDOM hors châssis ou sans pair.")
-            binding = (device, route["vdom_link"])
-            if bindings.setdefault(binding, peer) != peer:
-                raise ValueError("Lien inter-VDOM ambigu.")
-        elif same and peer != device:
-            raise ValueError("Nom du lien inter-VDOM obligatoire.")
+    contexts.validate(profiles, routes)
     virtuals = _virtuals(topology.get("virtuals", []), profiles)
     if any(
         n["type"] == "dnat"
@@ -493,14 +487,24 @@ def graph(topology, rules):
             "type": "device",
             "kind": topology["profiles"].get(device, {}).get("kind", "firewall"),
             "rule_count": counts[device],
+            **{
+                k: v
+                for k, v in topology["profiles"].get(device, {}).items()
+                if k in contexts.PROFILE_FIELDS
+            },
         }
         for device in topology["devices"]
     }
     edges = []
 
-    def network(value):
+    profiles = topology["profiles"]
+
+    def network(value, device):
         prefix = str(engine._network(value, "network"))
+        # Des contextes isolés peuvent réutiliser exactement le même préfixe.
         key = f"network:{prefix}"
+        if "chassis" in profiles.get(device, {}):
+            key = f"network:context:{len(device)}:{device}:{prefix}"
         nodes.setdefault(
             key, {"id": key, "label": prefix, "type": "network", "rule_count": 0}
         )
@@ -509,15 +513,49 @@ def graph(topology, rules):
     for row in topology["routes"]:
         source = f"device:{row['device']}"
         next_hop = row["next_hop"]
-        target = network(row["prefix"]) if next_hop is None else f"device:{next_hop}"
+        target = (
+            network(row["prefix"], row["device"])
+            if next_hop is None
+            else f"device:{next_hop}"
+        )
+        metadata = {k: row[k] for k in contexts.LINK_FIELDS if k in row}
+        if "context_link" in row:
+            link = contexts.transition(profiles, row["device"], next_hop, "route", row)
+            metadata.update(reason="route", blocked=link.get("blocked", False))
         edges.append(
             {
                 "source": source,
                 "target": target,
                 "type": "route",
                 "label": row["prefix"],
+                **metadata,
             }
         )
+
+    domains = contexts.domain_index(profiles)
+    implicit = set()
+
+    def context_edge(device, peer, reason):
+        key = (device, peer, reason)
+        if key in implicit or peer == device:
+            return
+        implicit.add(key)
+        link = contexts.transition(profiles, device, peer, reason)
+        edges.append(
+            {
+                "source": "device:" + device,
+                "target": "device:" + peer,
+                "type": "route",
+                "label": "Parent" if reason == "parent" else "Membre",
+                "reason": reason,
+                "context_link": f"{link['from']} → {link['to']}",
+                "blocked": link.get("blocked", False),
+            }
+        )
+
+    for name, profile in profiles.items():
+        if "parent" in profile:
+            context_edge(name, profile["parent"], "parent")
 
     for row in active:
         device = f"device:{row['device']}"
@@ -527,33 +565,43 @@ def graph(topology, rules):
             "action": row["action"],
             "rule_id": row["id"],
         }
-        edges.append(dict(source=network(row["src"]), target=device, **annotation))
-        edges.append(dict(source=device, target=network(row["dst"]), **annotation))
+        edges.append(
+            dict(source=network(row["src"], row["device"]), target=device, **annotation)
+        )
+        edges.append(
+            dict(source=device, target=network(row["dst"], row["device"]), **annotation)
+        )
 
     for v in topology["virtuals"]:
         device = "device:" + v["device"]
         edges.append(
             {
-                "source": network(v["vip"]),
+                "source": network(v["vip"], v["device"]),
                 "target": device,
                 "type": "vip",
                 "label": v["id"],
             }
         )
         for m in v["members"]:
+            peer = v["device"]
+            if "route_domain" in m:
+                peer = contexts.domain_device(
+                    profiles, peer, m["route_domain"], domains
+                )
+                context_edge(v["device"], peer, "member")
             edges.append(
                 {
                     "source": device,
-                    "target": network(m["ip"]),
+                    "target": network(m["ip"], peer),
                     "type": "pool",
                     "label": v["pool"] + " · " + m["state"],
                 }
             )
     for row in topology["nat"]:
         device = f"device:{row['device']}"
-        address = network(row["translated_ip"])
+        address = network(row["translated_ip"], row["device"])
         kind = row["type"]
-        criterion = network(row["dst"] if kind == "dnat" else row["src"])
+        criterion = network(row["dst"] if kind == "dnat" else row["src"], row["device"])
         edges.append(
             {"source": criterion, "target": device, "type": kind, "label": row["id"]}
         )
@@ -643,7 +691,121 @@ def trace(topology, rules, device, src, dst, proto, port, src_port=None):
     )
 
 
+MAX_PATHS = 32
+MAX_PATH_STEPS = 2048
+MAX_PATH_BYTES = 4 * 1024 * 1024
+MAX_PATH_SECONDS = 2.0
+
+
+class _BudgetReached(Exception):
+    """Le dernier parcours incomplet doit être écarté."""
+
+
+class _Branches:
+    """Rejouer les décisions en profondeur sans matérialiser le produit cartésien.
+
+    Un seul vecteur de choix et la position du dernier embranchement encore
+    ouvert suffisent. Le flux, les traductions et les boucles restent propres
+    à chaque chemin. L'ordre des déclarations départage les alternatives.
+    """
+
+    def __init__(self):
+        self.decisions = []
+        self.depth = 0
+        self.pending = None
+        self.steps = 0
+        self.deadline = monotonic() + MAX_PATH_SECONDS
+
+    def choose(self, candidates):
+        if self.depth == len(self.decisions):
+            self.decisions.append(0)
+        index = self.decisions[self.depth]
+        if index + 1 < len(candidates):
+            self.pending = self.depth
+        self.depth += 1
+        return candidates[index]
+
+    def advance(self):
+        self.decisions[self.pending] += 1
+        del self.decisions[self.pending + 1 :]
+        self.pending = None
+        self.depth = 0
+
+    def step(self):
+        if self.steps >= MAX_PATH_STEPS or monotonic() >= self.deadline:
+            raise _BudgetReached
+        self.steps += 1
+
+
+def trace_paths(
+    topology,
+    rules,
+    device,
+    src,
+    dst,
+    proto,
+    port,
+    src_port=None,
+    *,
+    max_paths=MAX_PATHS,
+):
+    """Énumérer les chemins possibles selon les instantanés fournis."""
+    return trace_paths_compiled(
+        compile_policy(topology, rules),
+        device,
+        src,
+        dst,
+        proto,
+        port,
+        src_port,
+        max_paths=max_paths,
+    )
+
+
+def trace_paths_compiled(
+    compiled, device, src, dst, proto, port, src_port=None, *, max_paths=MAX_PATHS
+):
+    """Un résultat complet exige une décision connue sur chaque branche.
+
+    Les meilleurs préfixes ex æquo représentent des hypothèses de routage.
+    Aucune sélection de session, pondération de pool ou fonction de hachage
+    n'est inférée. Une inconnue reste visible même si d'autres chemins passent.
+    """
+    if type(max_paths) is not int or not 1 <= max_paths <= MAX_PATHS:
+        raise ValueError(f"max_paths doit être un entier de 1 à {MAX_PATHS}.")
+    cursor = _Branches()
+    paths = []
+    size = 0
+    truncated = True
+    while len(paths) < max_paths:
+        try:
+            path = _trace(compiled, device, src, dst, proto, port, src_port, cursor)
+        except _BudgetReached:
+            break
+        size += len(
+            json.dumps(path, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        )
+        if size > MAX_PATH_BYTES and paths:
+            break
+        paths.append(path)
+        if cursor.pending is None:
+            truncated = False
+            break
+        cursor.advance()
+    definite = {"delivered", "denied", "no_route", "no_member", "loop"}
+    return {
+        "paths": paths,
+        "truncated": truncated,
+        "complete": not truncated and all(p["status"] in definite for p in paths),
+    }
+
+
 def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
+    """Le mode simple s’arrête à la première ambiguïté."""
+    return _trace(compiled, device, src, dst, proto, port, src_port, None)
+
+
+def _trace(compiled, device, src, dst, proto, port, src_port, cursor):
     """Chaque simulation conserve ses seuls états de flux, sans modifier les index."""
     topology, route_index, policy_index, nat_index = compiled
     flow = _Flow(
@@ -662,6 +824,8 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             if r["next_hop"] is None and not r["prefix"].endswith("/0")
         ]
         choices = _matching_routes(direct, flow.src)
+        if cursor and len(choices) > 1:
+            choices = [cursor.choose(choices)]
         if len(choices) != 1:
             return {
                 "status": "ambiguous_source" if choices else "unknown_source",
@@ -691,9 +855,13 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
         hop["steps"].append("route")
         routes = _matching_routes(route_index.get(device, ()), flow.dst)
         if not routes:
+            if "parent" in profile:
+                return None
             return result(
                 "no_route", f"Aucune route déclarée vers {flow.dst} sur {device}."
             )
+        if cursor and len(routes) > 1:
+            routes = [cursor.choose(routes)]
         if len(routes) > 1:
             hop["candidates"] = routes
             return result(
@@ -710,8 +878,12 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
 
         return None
 
+    profiles = topology["profiles"]
+    internal_rd = False
     for _ in range(MAX_HOPS):
-        state = (device, flow)
+        if cursor:
+            cursor.step()
+        state = (device, flow, internal_rd)
         if state in seen:
             return result("loop", f"Le même flux revient sur {device}.")
         seen.add(state)
@@ -774,7 +946,11 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                     "denied", f"La règle {decision['id']} refuse le flux sur {device}."
                 )
 
-        if profile["kind"] in ("bigip", "load_balancer"):
+        vip = None
+        peer = None
+        # Un transfert de table au sein du BIG-IP ne crée pas une nouvelle
+        # connexion cliente et ne doit pas sélectionner un second VIP.
+        if profile["kind"] in ("bigip", "load_balancer") and not internal_rd:
             hop["steps"].append("vip")
             vip = next(
                 (
@@ -795,6 +971,8 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             members = [m for m in vip["members"] if m["state"] != "down"]
             if not members:
                 return result("no_member", "Aucun membre disponible déclaré.")
+            if cursor and len(members) > 1:
+                members = [cursor.choose(members)]
             if len(members) != 1 or members[0]["state"] != "up":
                 hop["candidates"] = members
                 return result(
@@ -808,15 +986,39 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
             hop["virtual"]["member"] = member
             hop["output"] = flow.as_json()
 
-        if not central:
+            if (
+                "route_domain" in member
+                and member["route_domain"] != profile["route_domain"]
+            ):
+                peer = contexts.domain_device(profiles, device, member["route_domain"])
+
+        if not central and peer is None:
             failure = lookup_route()
             if failure:
                 return failure
         route = hop["route"]
+        if peer is not None:
+            reason = "member"
+        elif route is None:
+            # Aucun préfixe local. Le parent déclaré a sa propre table de routage.
+            reason, peer = "parent", profile["parent"]
+        else:
+            reason, peer = "route", route["next_hop"]
+        link = None
+        if reason != "route" or "context_link" in route:
+            link = contexts.transition(profiles, device, peer, reason, route)
+            link["next_hop"] = peer
+            if link.get("blocked"):
+                hop["context_link"] = link
+                hop["steps"].append("context_link")
+                return result(
+                    "denied",
+                    f"Isolation stricte entre {link['from']} et {link['to']} sur {profile['chassis']}.",
+                )
 
         hop["steps"].append("snat")
         # Une adresse automap dépend notamment de l’interface de sortie.
-        if profile["kind"] in ("bigip", "load_balancer") and "snat" in vip:
+        if vip and "snat" in vip:
             pool = vip["snat"]
             if pool == "automap" or len(pool) != 1:
                 hop["candidates"] = pool
@@ -846,15 +1048,19 @@ def trace_compiled(compiled, device, src, dst, proto, port, src_port=None):
                 f"Plusieurs traductions SNAT correspondent sur {device}.",
             )
         flow = translated
-        if route["next_hop"] is None:
+        if peer is None:
             return result(
                 "delivered",
                 f"Le réseau déclaré directement connecté est atteint sur {device}.",
             )
-        if "vdom_link" in route:
+        internal_rd = bool(link and link["type"] == "route_domain")
+        if link:
+            hop["context_link"] = link
+            hop["steps"].append("context_link")
+        elif "vdom_link" in route:
             hop["steps"].append("vdom_link")
-            hop["peer_vdom"] = topology["profiles"][route["next_hop"]]["vdom"]
-        device = route["next_hop"]
+            hop["peer_vdom"] = profiles[peer]["vdom"]
+        device = peer
 
     return result(
         "hop_limit", f"La simulation a atteint la limite de {MAX_HOPS} sauts."

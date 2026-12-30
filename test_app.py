@@ -27,6 +27,30 @@ class Versions(unittest.TestCase):
             text=(ROOT / "examples/rules.csv").read_text(encoding="utf-8-sig"),
         )
 
+    def test_paths_by_version(self):
+        flow = {
+            "base": 1,
+            "device": "",
+            "src": "2001:db8:31::5",
+            "dst": "2001:db8:32::10",
+            "proto": "tcp",
+            "port": 443,
+        }
+        self.assertEqual(self.call("trace", **flow)["status"], "ambiguous_route")
+        result = self.call("trace", multipath=True, **flow)
+        self.assertTrue(result["complete"])
+        self.assertFalse(result["truncated"])
+        self.assertCountEqual(
+            [p["status"] for p in result["paths"]], ["delivered", "denied"]
+        )
+        with self.assertRaises(ValueError):
+            self.call("trace", multipath="false", **flow)
+        rules = self.call("state")["rules"]
+        next(row for row in rules if row["device"] == "FW-Ouest")["action"] = "allow"
+        candidate = self.propose(kind="json", editing=True, text=encode(rules))
+        future = self.call("trace", multipath=True, candidate=candidate, **flow)
+        self.assertEqual([p["status"] for p in future["paths"]], ["delivered"] * 2)
+
     def test_decision_is_atomic(self):
         first, second = self.sample(), self.sample()
         self.assertEqual(self.call("state")["current"], 1)
