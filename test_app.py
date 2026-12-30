@@ -3,6 +3,7 @@
 
 import sqlite3
 import unittest
+from unittest.mock import patch
 
 from app import ROOT, api, encode, init
 
@@ -105,6 +106,62 @@ class Versions(unittest.TestCase):
             {p["status"]: p["return_analysis"]["verdict"] for p in result["paths"]},
             {"delivered": "symmetric", "denied": "unknown"},
         )
+
+    def test_multiple_returns_by_version(self):
+        flow = {
+            "base": 1,
+            "device": "",
+            "src": "198.18.53.5",
+            "dst": "198.18.54.10",
+            "proto": "tcp",
+            "port": 443,
+            "src_port": 51000,
+            "roundtrip": True,
+            "multipath": True,
+        }
+        result = self.call("trace", **flow)
+        self.assertEqual(len(result["paths"]), 2)
+        for forward in result["paths"]:
+            self.assertEqual(
+                forward["return_analysis"]["path"]["status"], "ambiguous_route"
+            )
+            returns = forward["return_paths"]
+            self.assertTrue(returns["complete"])
+            self.assertFalse(returns["truncated"])
+            self.assertEqual(len(returns["paths"]), 2)
+            for item in returns["paths"]:
+                same = item["observed"][1] == forward["hops"][1]["device"]
+                self.assertEqual(item["verdict"], "symmetric" if same else "asymmetric")
+                self.assertEqual(item["divergence"], None if same else 1)
+        # Supprimer une seule possibilité de retour dans une version en attente.
+        topo = self.call("state")["topology"]
+        topo["routes"] = [
+            r
+            for r in topo["routes"]
+            if not (
+                r["device"] == "RTR-DMZ"
+                and r["prefix"] == "198.18.53.0/24"
+                and r["next_hop"] == "RTR-Sud"
+            )
+        ]
+        candidate = self.propose(kind="topology", text=encode(topo))
+        future = self.call("trace", **flow, candidate=candidate)
+        self.assertEqual(
+            [len(p["return_paths"]["paths"]) for p in future["paths"]], [1, 1]
+        )
+        self.assertEqual(self.call("trace", **flow), result)
+        with patch("return_path.MAX_TOTAL_PATHS", 1):
+            partial = self.call("trace", **flow)
+            self.assertTrue(partial["complete"])
+            self.assertEqual(
+                [len(p["return_paths"]["paths"]) for p in partial["paths"]], [1, 0]
+            )
+            self.assertTrue(
+                all(p["return_paths"]["truncated"] for p in partial["paths"])
+            )
+        for p in self.call("trace", **{**flow, "roundtrip": False})["paths"]:
+            self.assertNotIn("return_paths", p)
+            self.assertNotIn("return_analysis", p)
 
     def test_decision_is_atomic(self):
         first, second = self.sample(), self.sample()

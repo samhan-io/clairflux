@@ -247,6 +247,56 @@
       "device": "FW-Est",
       "prefix": "2001:db8:31::/64",
       "next_hop": "CORE-ECMP"
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.53.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.54.0/24",
+      "next_hop": null
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.54.0/24",
+      "next_hop": "FW-Centre"
+    },
+    {
+      "device": "FW-Centre",
+      "prefix": "198.18.54.0/24",
+      "next_hop": "RTR-DMZ"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.53.0/24",
+      "next_hop": "FW-Centre"
+    },
+    {
+      "device": "FW-Centre",
+      "prefix": "198.18.53.0/24",
+      "next_hop": "RTR-LAN"
+    },
+    {
+      "device": "RTR-LAN",
+      "prefix": "198.18.54.0/24",
+      "next_hop": "RTR-Sud"
+    },
+    {
+      "device": "RTR-Sud",
+      "prefix": "198.18.54.0/24",
+      "next_hop": "RTR-DMZ"
+    },
+    {
+      "device": "RTR-DMZ",
+      "prefix": "198.18.53.0/24",
+      "next_hop": "RTR-Sud"
+    },
+    {
+      "device": "RTR-Sud",
+      "prefix": "198.18.53.0/24",
+      "next_hop": "RTR-LAN"
     }
   ],
   "nat": [

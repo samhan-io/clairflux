@@ -15,11 +15,17 @@ function mountMap(form, nodes, edges, renderPath) {
     drag,
     skipClick = false;
   const set = (sel, text) => ($(sel).textContent = text);
+  const returnAnalysis = (key) => {
+    const forward = model?.[key];
+    return forward?.return_paths
+      ? forward.return_paths.paths[model.returnSelected[key] || 0]
+      : forward?.return_analysis;
+  };
   const active = () =>
     mode === "network"
       ? null
       : model.direction === "return"
-        ? model[mode].return_analysis?.path
+        ? returnAnalysis(mode)?.path
         : model[mode];
   const types = () =>
     new Set(
@@ -51,7 +57,7 @@ function mountMap(form, nodes, edges, renderPath) {
     const r = active();
     const firstDifference =
       model?.direction === "return" && r
-        ? model[mode].return_analysis?.divergence
+        ? returnAnalysis(mode)?.divergence
         : null;
     if (
       !whole &&
@@ -92,18 +98,19 @@ function mountMap(form, nodes, edges, renderPath) {
   function showMap(view) {
     mode = view;
     const key = view === "network" ? model?.lastView : view;
-    const analysis = model?.[key]?.return_analysis;
+    const returnSet = model?.[key]?.return_paths;
+    const analysis = returnAnalysis(key);
     if (model?.direction === "return" && !analysis?.path)
       model.direction = "forward";
     const returnOptions = $("#return-options");
-    returnOptions.hidden = !analysis;
+    returnOptions.hidden = !analysis && !returnSet;
     if (analysis) {
-      const verdict =
-        {
-          symmetric: "Symétrique",
-          asymmetric: "Asymétrique",
-          unknown: "Indéterminé",
-        }[analysis.verdict] || "Indéterminé";
+      const verdictLabel = {
+        symmetric: "Symétrique",
+        asymmetric: "Asymétrique",
+        unknown: "Indéterminé",
+      };
+      const verdict = verdictLabel[analysis.verdict];
       const sequence = (devices) =>
         devices
           .map((device, i) =>
@@ -113,7 +120,22 @@ function mountMap(form, nodes, edges, renderPath) {
           )
           .join(" → ") || "—";
       returnOptions.dataset.verdict = analysis.verdict;
-      returnOptions.innerHTML = `<div class="return-heading"><strong>Retour · ${esc(verdict)}</strong>
+      const warning = returnSet?.truncated
+        ? "Limite atteinte · exploration partielle"
+        : returnSet && !returnSet.complete
+          ? "Résultat incomplet"
+          : "";
+      const branches = returnSet
+        ? `<div class="return-list"><div>Retours de l’aller ${model.selected[key] + 1}${warning ? `<small>${warning}</small>` : ""}</div>
+            <div class="path-choices">${returnSet.paths
+              .map(
+                (item, i) =>
+                  `<button type="button" data-return-branch="${i}" data-verdict="${esc(item.verdict)}" aria-pressed="${i === model.returnSelected[key]}">
+              <b>${i + 1} · ${verdictLabel[item.verdict]}</b> ${esc(item.observed.join(" → ") || "Aucun trajet calculable")}</button>`,
+              )
+              .join("")}</div></div>`
+        : "";
+      returnOptions.innerHTML = `${branches}<div class="return-heading"><strong>Retour · ${esc(verdict)}</strong>
         <div class="switcher"><button type="button" data-direction="forward" aria-pressed="${model.direction !== "return"}">Aller</button><button type="button" data-direction="return" aria-pressed="${model.direction === "return"}" ${analysis.path ? "" : "disabled"}>Retour</button></div></div>
         <div class="return-compare"><span>Aller inversé</span><b>${sequence(analysis.expected)}</b>
         <span>Retour calculé</span><b>${sequence(analysis.observed)}</b></div>
@@ -123,6 +145,17 @@ function mountMap(form, nodes, edges, renderPath) {
           model.direction = button.dataset.direction;
           showMap(key);
         };
+      for (const button of returnOptions.querySelectorAll(
+        "[data-return-branch]",
+      ))
+        button.onclick = () => {
+          model.returnSelected[key] = Number(button.dataset.returnBranch);
+          model.direction = "return";
+          showMap(key);
+        };
+    } else if (returnSet) {
+      returnOptions.dataset.verdict = "unknown";
+      returnOptions.innerHTML = `<p class="return-list">Aucun retour calculé${returnSet.truncated || !returnSet.complete ? " · Exploration incomplète" : ""}.</p>`;
     }
     const r = active(),
       network = !r;
@@ -137,7 +170,7 @@ function mountMap(form, nodes, edges, renderPath) {
           ? "Résultats indéterminés"
           : "";
       const selected = model.selected[network ? model.lastView : view];
-      options.innerHTML = `<p>${count} chemin${count > 1 ? "s" : ""} exploré${count > 1 ? "s" : ""}${warning ? " · " + warning : ""}</p><div class="path-choices">${resultSet.paths
+      options.innerHTML = `<p>${count} ${model.query.roundtrip ? "aller" : "chemin"}${count > 1 ? "s" : ""} exploré${count > 1 ? "s" : ""}${warning ? " · " + warning : ""}</p><div class="path-choices">${resultSet.paths
         .map((path, i) => {
           const labels = path.hops.map((h) => {
             const member =
@@ -158,7 +191,15 @@ function mountMap(form, nodes, edges, renderPath) {
               (h.context_link?.blocked ? " → " + h.context_link.to : "")
             );
           });
-          return `<button type="button" data-branch="${i}" data-outcome="${esc(path.status)}" aria-pressed="${i === selected}"><b>${i + 1} · ${status(path)}</b> ${esc(labels.join(" → "))}</button>`;
+          const returns = path.return_paths;
+          const asymmetric = returns?.paths.filter(
+            (a) => a.verdict === "asymmetric",
+          ).length;
+          const summary =
+            returns && path.status === "delivered"
+              ? `<small>${returns.paths.length} retour${returns.paths.length > 1 ? "s" : ""} · ${asymmetric} asymétrique${asymmetric > 1 ? "s" : ""}${returns.truncated ? " · limite atteinte" : !returns.complete ? " · incomplet" : ""}</small>`
+              : "";
+          return `<button type="button" data-branch="${i}" data-outcome="${esc(path.status)}" aria-pressed="${i === selected}"><b>${i + 1} · ${status(path)}</b> ${esc(labels.join(" → "))}${summary}</button>`;
         })
         .join("")}</div>`;
       for (const button of options.querySelectorAll("[data-branch]"))
@@ -167,6 +208,7 @@ function mountMap(form, nodes, edges, renderPath) {
           model.selected[key] = Number(button.dataset.branch);
           model[key] = model.sets[key].paths[model.selected[key]];
           model.direction = "forward";
+          model.returnSelected[key] = 0;
           showMap(key);
         };
     }
@@ -184,27 +226,47 @@ function mountMap(form, nodes, edges, renderPath) {
       // Indexer les branches une fois, même si plusieurs préfixes visent le même pair.
       const paths =
         model.direction === "return"
-          ? [analysis.path]
+          ? returnSet
+            ? returnSet.paths.map((item) => item.path).filter(Boolean)
+            : [analysis.path]
           : resultSet?.paths || [model[model.lastView]];
+      // Ne colorer que les segments propres à un type de retour.
+      // Les segments communs à plusieurs verdicts restent neutres.
+      const outcomes = new Map();
       const crossed = new Set(),
         stops = new Map(),
         used = new Map();
       for (const path of paths) {
+        const verdict =
+          model.direction === "return"
+            ? (returnSet?.paths.find((a) => a.path === path) || analysis)
+                .verdict
+            : null;
+        const record = (id, blocked) => {
+          used.set(id, blocked ? "blocked" : "traversed");
+          if (verdict)
+            outcomes.set(
+              id,
+              outcomes.has(id) && outcomes.get(id) !== verdict
+                ? "mixed"
+                : verdict,
+            );
+        };
         for (const h of path.hops) {
           crossed.add(h.device);
           if (h.context_link && h.context_link.reason !== "route") {
-            used.set(
+            record(
               JSON.stringify([
                 h.device,
                 h.context_link.reason,
                 h.context_link.next_hop,
               ]),
-              h.context_link.blocked ? "blocked" : "traversed",
+              h.context_link.blocked,
             );
           } else if (h.route) {
-            used.set(
+            record(
               JSON.stringify([h.device, h.route.prefix, h.route.next_hop]),
-              h.context_link?.blocked ? "blocked" : "traversed",
+              h.context_link?.blocked,
             );
           }
         }
@@ -233,14 +295,15 @@ function mountMap(form, nodes, edges, renderPath) {
           item = edges[edge.dataset.edge];
         const prefix =
           item.reason && item.reason !== "route" ? item.reason : item.label;
-        const highlight = used.get(
-          JSON.stringify([
-            from.label,
-            prefix,
-            to.type === "device" ? to.label : null,
-          ]),
-        );
+        const routeKey = JSON.stringify([
+          from.label,
+          prefix,
+          to.type === "device" ? to.label : null,
+        ]);
+        const highlight = used.get(routeKey);
         if (highlight) edge.classList.add(highlight);
+        if (outcomes.has(routeKey))
+          edge.dataset.returnVerdict = outcomes.get(routeKey);
       }
     } else if (!network) model.lastView = view;
     canvas.dataset.status = network ? "overview" : r.status;
@@ -270,7 +333,11 @@ function mountMap(form, nodes, edges, renderPath) {
     info.textContent = network
       ? model
         ? (model.direction === "return"
-            ? "Retour surligné"
+            ? returnSet
+              ? "Retours de l’aller " +
+                (model.selected[key] + 1) +
+                " · vert symétrique, orange asymétrique, bleu commun, gris indéterminé"
+              : "Retour surligné"
             : resultSet
               ? "Chemins surlignés"
               : "Trajet surligné") +
@@ -438,7 +505,11 @@ function mountMap(form, nodes, edges, renderPath) {
         view: mode,
         result: active(),
         direction: model.direction,
-        ...(model[mode].return_analysis ? { forward: model[mode] } : {}),
+        selected: model.selected,
+        returnSelected: model.returnSelected,
+        ...(model[mode].return_analysis || model[mode].return_paths
+          ? { forward: model[mode] }
+          : {}),
         ...(model.sets ? { branches: model.sets } : {}),
       },
       "chemin-" + state.current,
@@ -486,12 +557,27 @@ function mountMap(form, nodes, edges, renderPath) {
       query,
       sets,
       selected: { current: 0, future: 0 },
+      returnSelected: { current: 0, future: 0 },
       direction:
         query.roundtrip && location.hash === "#carte/asymetrie" && !e.submitter
           ? "return"
           : "forward",
     };
 
+    if (
+      sets &&
+      query.roundtrip &&
+      !e.submitter &&
+      location.hash === "#carte/retours"
+    ) {
+      const index = model.current.return_paths?.paths.findIndex(
+        (a) => a.verdict === "asymmetric",
+      );
+      if (index >= 0) {
+        model.returnSelected.current = index;
+        model.direction = "return";
+      }
+    }
     showMap("current");
     if (e.isTrusted && matchMedia("(max-width: 760px)").matches && e.submitter)
       $(

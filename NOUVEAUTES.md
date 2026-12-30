@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.4 — Bêta du 30 décembre 2026
+
+- [Retours multiples par chemin aller](docs/retour.md) en combinant les options **Tous les chemins** et **Calculer le retour**.
+- Verdict par paire de trajets, sélection sur la carte, comparaison des versions et export des branches. Les limites de calcul sont signalées.
+- [Démonstration ECMP](https://samhan-io.github.io/clairflux/demo/#carte/retours) avec deux allers et deux retours par aller.
+
 ## 0.3.3 — Bêta du 30 décembre 2026
 
 - [Calcul du routage retour](docs/retour.md) par branche aller, avec départ configurable et inversion des traductions connues.

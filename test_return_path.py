@@ -223,3 +223,116 @@ class ReturnPath(unittest.TestCase):
         self.assertEqual(result["verdict"], "unknown")
         self.assertEqual(result["expected"], ["B", "A"])
         self.assertIsNone(result["path"])
+
+    # Tests de branches avec le même jeu de données que la simulation simple.
+    def branches(self, **kw):
+        compiled = routing.compile_policy(self.topology, self.rules)
+        forward = routing.trace_compiled(compiled, "A", *self.flow)
+        saved = deepcopy(forward)
+        result = return_path.analyze_paths(compiled, forward, **kw)
+        self.assertEqual(forward, saved)
+        return result
+
+    def test_nested_return_choices(self):
+        self.topology["routes"].extend(
+            [
+                route("B", LOCAL, "C"),
+                route("B", "0.0.0.0/0"),
+                route("C", LOCAL, "A"),
+                route("C", LOCAL, "B"),
+                route("C", LOCAL),
+            ]
+        )
+        self.assertEqual(self.analyze()["path"]["status"], "ambiguous_route")
+        result = self.branches()
+        self.assertFalse(result["complete"])
+        self.assertFalse(result["truncated"])
+        self.assertEqual(
+            [a["observed"] for a in result["paths"]],
+            [["B", "A"], ["B", "C", "A"], ["B", "C"], ["B", "C"]],
+        )
+        self.assertEqual(
+            [a["verdict"] for a in result["paths"]],
+            ["symmetric", "asymmetric", "unknown", "asymmetric"],
+        )
+        self.assertEqual(result["paths"][2]["path"]["status"], "loop")
+        self.assertEqual(self.branches(), result)
+        self.assertEqual(self.branches(start="A")["paths"], [self.analyze("A")])
+
+    def test_branch_nat_restored_independently(self):
+        self.topology["nat"] = [
+            nat("A", "exit", "203.0.113.1", "snat", src=CLIENT, translated_port=50000)
+        ]
+        self.topology["routes"].extend(
+            [
+                route("B", "203.0.113.1", "A"),
+                route("B", "203.0.113.1", "C"),
+                route("C", "203.0.113.1", "A"),
+            ]
+        )
+        result = self.branches()
+        self.assertTrue(result["complete"])
+        self.assertEqual(
+            [a["verdict"] for a in result["paths"]], ["symmetric", "asymmetric"]
+        )
+        for a in result["paths"]:
+            self.assertEqual(a["path"]["flow"]["port"], 41000)
+            self.assertEqual(a["path"]["hops"][-1]["nat"][0]["inverse_of"], "snat")
+
+    def test_branch_ipv6_vdom(self):
+        self.rules = [rule(d, src="any6", dst="any6") for d in "AB"]
+        self.flow = ["2001:db8:1::1", "2001:db8:2::1", "udp", 53, None]
+        self.topology["profiles"] = {
+            d: {
+                "kind": "firewall",
+                "technology": "fortinet-fortigate",
+                "chassis": "FG",
+                "vdom": d,
+            }
+            for d in "AB"
+        }
+        for i, r in enumerate(self.topology["routes"]):
+            r["prefix"] = self.flow[1 if i < 2 else 0]
+            if r["next_hop"]:
+                r["vdom_link"] = "vlink" + r["device"]
+        self.topology["routes"].append(route("B", self.flow[0]))
+        result = self.branches()
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["paths"][0]["path"]["hops"][0]["peer_vdom"], "A")
+        self.assertEqual(result["paths"][1]["divergence"], 1)
+
+    def test_shared_budget(self):
+        budget = return_path.Budget()
+        with patch.object(return_path, "MAX_TOTAL_PATHS", 1):
+            self.assertTrue(self.branches(budget=budget)["complete"])
+            self.assertEqual(
+                self.branches(budget=budget),
+                {"paths": [], "complete": False, "truncated": True},
+            )
+        for name, limit in (
+            ("MAX_TOTAL_STEPS", 1),
+            ("MAX_SECONDS", 0),
+            ("MAX_TOTAL_BYTES", 1),
+        ):
+            with self.subTest(name=name), patch.object(return_path, name, limit):
+                self.assertEqual(
+                    self.branches(), {"paths": [], "complete": False, "truncated": True}
+                )
+        with patch.object(return_path, "MAX_HOPS", 1):
+            result = self.branches()
+            self.assertTrue(result["truncated"])
+            self.assertEqual(result["paths"][0]["path"]["status"], "hop_limit")
+
+    def test_return_fanout(self):
+        for i in range(31):
+            device = f"external-{i}"
+            self.topology["devices"].append(device)
+            self.topology["routes"].extend(
+                [route("B", LOCAL, device), route(device, LOCAL)]
+            )
+        self.assertTrue(self.branches()["complete"])
+        self.topology["routes"].append(route("B", LOCAL))
+        result = self.branches()
+        self.assertTrue(result["truncated"])
+        self.assertFalse(result["complete"])
+        self.assertEqual(len(result["paths"]), 32)

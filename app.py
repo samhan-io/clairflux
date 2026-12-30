@@ -219,10 +219,16 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         # Chaque branche utilise son propre flux traduit et la même version
         # compilée que l’aller. Aucun état de session n'est partagé.
         if roundtrip:
+            budget = return_path.Budget() if multipath else None
             for path in result["paths"] if multipath else [result]:
+                # Le champ historique conserve son arrêt au premier choix ambigu.
                 path["return_analysis"] = return_path.analyze(
                     compiled, path, start=start
                 )
+                if multipath:
+                    path["return_paths"] = return_path.analyze_paths(
+                        compiled, path, start=start, budget=budget
+                    )
         return result
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":

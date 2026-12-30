@@ -4,7 +4,7 @@ ClairFlux utilise une topologie JSON déclarée pour suivre un flux à travers p
 
 ## Carte interactive
 
-[Essayer les seize scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les scénarios suivants présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate, le [routage entre contextes](docs/contextes.md) puis [plusieurs chemins IPv6](docs/multipath.md).
+[Essayer les dix-sept scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les scénarios suivants présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate, le [routage entre contextes](docs/contextes.md) puis [plusieurs chemins IPv6](docs/multipath.md).
 
 - **Chemin** suit chaque passage, même en cas de boucle. Les flèches indiquent la progression calculée. Les encadrés affichent la règle, les traductions et la route. Le rouge signale un refus et l’orange une incertitude ou un arrêt du calcul. Le segment pointillé ne confirme aucune connectivité.
 - **Topologie** replace le chemin dans l’inventaire actif. Les couches NAT et VIP et Politiques révèlent des liens supplémentaires. Une route propre à une demande ne figure que dans sa vue Chemin tant qu’elle reste en attente.
@@ -62,7 +62,7 @@ Les règles et traductions peuvent porter une référence facultative telle que 
 
 Les traductions simultanément applicables qui produisent le même flux sont équivalentes. Des traductions applicables qui produisent des flux différents arrêtent la simulation et les résultats candidats figurent sur le saut. Une boucle est détectée si le flux revient sur un équipement avec les mêmes adresses, le même protocole et le même port. La simulation est bornée à 512 sauts.
 
-Par défaut, la simulation suit l’aller TCP ou UDP avec traductions explicites de même famille. L’option **Calculer le retour** ajoute une [analyse du routage inverse](docs/retour.md) à chaque branche aller. Elle compare les équipements traversés et inverse les traductions connues sans examiner les sessions. Le PAT utilise translated_port. Le CGNAT requiert une liaison connue avec src_port et translated_port. Aucune allocation de pool, NAT64 ou NAT46. Il s’appuie sur la topologie fournie, sans table d’état, métriques ni validation de l’accessibilité d’un hôte. Un résultat livré signifie que la simulation a atteint une route déclarée directement connectée.
+Par défaut, la simulation suit l’aller TCP ou UDP avec traductions explicites de même famille. L’option **Calculer le retour** ajoute une [analyse du routage inverse](docs/retour.md) à chaque branche aller. Elle compare les équipements traversés et inverse les traductions connues sans examiner les sessions. Avec **Tous les chemins**, chaque branche aller possède sa propre liste de retours possibles. [Essayer les quatre combinaisons de la démo](https://samhan-io.github.io/clairflux/demo/#carte/retours). Le PAT utilise translated_port. Le CGNAT requiert une liaison connue avec src_port et translated_port. Aucune allocation de pool, NAT64 ou NAT46. Il s’appuie sur la topologie fournie, sans table d’état, métriques ni validation de l’accessibilité d’un hôte. Un résultat livré signifie que la simulation a atteint une route déclarée directement connectée.
 
 ## Utilisation Python
 

@@ -13,6 +13,14 @@ Dans [l’exemple asymétrique](https://samhan-io.github.io/clairflux/demo/#cart
 
 La démo publique propose des résultats précalculés. Sur une installation locale, le champ **Départ retour** permet de saisir la passerelle réelle de la cible. La vue Topologie surligne les routes du sens choisi. L’export du retour inclut le chemin aller sous `forward` et le trajet affiché sous `result`.
 
+## Comparer plusieurs retours
+
+Activer **Tous les chemins** en plus de **Calculer le retour** pour explorer les prochains sauts de même préfixe lors du retour. Choisir d’abord une branche aller, puis afficher **Retour** pour sélectionner l’un de ses trajets retour. Chaque verdict compare ce retour à l’ordre inverse du même aller. Deux retours d’un même aller peuvent donc donner deux verdicts différents. [Démo des retours multiples](https://samhan-io.github.io/clairflux/demo/#carte/retours).
+
+Dans cette démo, `198.18.53.5:51000` atteint `198.18.54.10:443` de RTR-LAN à RTR-DMZ via FW-Centre ou RTR-Sud. Pour l’aller via FW-Centre, le retour via FW-Centre est symétrique et le retour via RTR-Sud est asymétrique. Pour l’autre aller, les verdicts s’inversent.
+
+L’exploration conserve jusqu’à 32 retours par aller. La requête partage un budget retour de 128 résultats, 4 096 sauts cumulés avec les préfixes rejoués, 4 Mio de JSON compact et 2 secondes à partir du début de l’analyse des retours. Chaque retour reste borné à 128 sauts et 8 192 entrées de route consultées.
+
 ## Lire le résultat
 
 | Verdict | Signification |
@@ -21,7 +29,7 @@ La démo publique propose des résultats précalculés. Sur une installation loc
 | `asymmetric` | Le retour est résolu et sa liste d’équipements diffère du chemin inverse attendu. |
 | `unknown` | Le retour ne peut être résolu avec les données et le modèle disponibles. Consulter le message et le parcours partiel, lorsqu’il existe. |
 
-Un aller bloqué, un prochain saut ambigu au retour, une boucle, une route manquante, un refus d’isolation entre contextes ou une traduction non inversable peuvent rendre le verdict indéterminé. Un VIP BIG-IP en mode proxy constitue une autre limite, car les connexions côté client et côté serveur ne forment pas un retour unique. Même lorsque **Tous les chemins** est activé pour l’aller, les alternatives ECMP du retour restent indéterminées. Le retour est borné à 128 sauts et 8 192 entrées de route consultées, et expose au plus 32 candidats.
+Un aller bloqué, une boucle, une route manquante, un refus d’isolation entre contextes ou une traduction non inversable peuvent rendre le verdict indéterminé. Un VIP BIG-IP en mode proxy constitue une autre limite, car les connexions côté client et côté serveur ne forment pas un retour unique. Avec **Calculer le retour** seul, un prochain saut ambigu au retour donne un résultat indéterminé et expose au plus 32 candidats.
 
 Un trajet symétrique ne garantit pas l’établissement d’une session. Un trajet asymétrique ne suffit pas à conclure au blocage du trafic. FortiOS peut traiter le trafic asymétrique différemment selon la présence d’une session et la configuration. PAN-OS peut modifier le trajet effectif au moyen de l’option **Symmetric Return** d’une règle de routage par politique. Le modèle ne simule ni ces mécanismes ni la synchronisation d’état entre équipements. [Fortinet, FortiOS 7.2.3, Routing concepts](https://docs.fortinet.com/document/fortigate/7.2.3/administration-guide/139692/routing-concepts) · [Palo Alto Networks, PAN-OS 11.1, Egress Path and Symmetric Return](https://docs.paloaltonetworks.com/pan-os/11-1/pan-os-admin/policy/policy-based-forwarding/pbf/egress-path-and-symmetric-return). Références consultées le 30 décembre 2026.
 
@@ -41,7 +49,15 @@ Envoyer le flux à `POST /api/trace` dans une session autorisée. Remplacer `bas
 }
 ```
 
-Le champ `return_analysis` est associé au résultat de l’aller. Avec `multipath: true`, il est associé à chaque élément de `paths`. L’indicateur `complete` de la réponse multichemin décrit l’exploration de l’aller. [Mode Tous les chemins](multipath.md).
+Avec `roundtrip: true` seul, le résultat de l’aller contient `return_analysis`. Pour explorer les deux sens, ajouter `"multipath": true` à la même requête. Chaque élément aller de `paths` conserve `return_analysis` calculé en mode simple pour compatibilité. Lire `return_paths` en priorité pour examiner les retours détaillés.
+
+| Champ de `return_paths` | Contenu |
+| --- | --- |
+| `paths` | Liste des analyses de retour au format `return_analysis`. Elle peut être vide si le budget est déjà épuisé. |
+| `complete` | Vaut `true` si l’exploration des retours s’achève et que chaque verdict est déterminé. |
+| `truncated` | Vaut `true` lorsqu’une limite interrompt l’exploration. |
+
+Les indicateurs `complete` et `truncated` à la racine restent propres aux allers. [Mode Tous les chemins](multipath.md).
 
 | Champ de `return_analysis` | Contenu |
 | --- | --- |

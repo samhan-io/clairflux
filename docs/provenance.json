@@ -3,7 +3,7 @@
     "license": "GPL-3.0-only",
     "origin": "Générateur de la démonstration sur données fictives",
     "reviewed": "2026-12-30",
-    "sha256": "9d82ebea80206cb287fffac1b31c739b9232b1973800c85af8557ef17f56064c"
+    "sha256": "8fdecf5fc74ac6b4c21db3c1158bd63d74454313a3b9928b7d847accd7dbfaed"
   },
   "docs/jauges/1.svg": {
     "license": "GPL-3.0-only",
@@ -57,7 +57,7 @@
     "license": "GPL-3.0-only",
     "origin": "Manuel du projet",
     "reviewed": "2026-12-30",
-    "sha256": "f0b9cdef89fee42ded113aa89d268949777cdeb0e9ae61ac18da5542f8eceba6"
+    "sha256": "d9aba21843ae1f123fcc80ff66c2c7b6689c3de8fd79719d60d86d1fe3c1e508"
   },
   "site/style.css": {
     "license": "GPL-3.0-only",
@@ -69,7 +69,7 @@
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "51befb96d0d1854b94b1930016856b4bd9996c9265a6995c6df48ec44f9c23e7"
+    "sha256": "d58890f01754a16d50139ea28137420a7dabefcea67718dcfce7bfaefe0cfbcf"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
@@ -81,13 +81,13 @@
     "license": "GPL-3.0-only",
     "origin": "Structure de l’application ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "858ae188e60a79ef6afe06c94a4541f84b6dd3db6ad58ae224653a46b4568237"
+    "sha256": "4834e9c6a3b159714caf6cbfb373fd077a86a67fdedf2538c8ff7057fc744d96"
   },
   "static/map.js": {
     "license": "GPL-3.0-only",
-    "origin": "Carte ClairFlux, comparaison des branches et du routage retour",
+    "origin": "Carte ClairFlux et comparaison des branches aller et retour",
     "reviewed": "2026-12-30",
-    "sha256": "f4be60e40d0819cdf7dbd0bffeebefdcd9e97e7f1f53733ddd4c6a16f6eae5c6"
+    "sha256": "5a1828c158a75e806b0d87b4824c4f783d21cee5bc94d3ad8954d03cae4a3b1d"
   },
   "static/overview.js": {
     "license": "GPL-3.0-only",
@@ -99,7 +99,7 @@
     "license": "GPL-3.0-only",
     "origin": "Styles de l’application et de sa carte",
     "reviewed": "2026-12-30",
-    "sha256": "a5cd6ce3d77dfb95443725e7d20c76820ef7aa257bb1b2a131c9a9f5561582e5"
+    "sha256": "113c58b58fab138ca7caa8f323960291d017f310b3753d09b6edcf3088fa72c3"
   },
   "static/targets.json": {
     "license": "GPL-3.0-only",
@@ -117,7 +117,7 @@
     "license": "GPL-3.0-only",
     "origin": "Gabarit du catalogue de compatibilité ClairFlux",
     "reviewed": "2026-12-30",
-    "sha256": "468396a859eaff009937c7c7ce39d119f6c63bc1c608b4e7fb4164be19fb9c42"
+    "sha256": "3bd797a058790758454fb7c7b6b498c455eeda97a5c912a84c2191ba0e545e26"
   },
   "tools/catalog.py": {
     "license": "GPL-3.0-only",

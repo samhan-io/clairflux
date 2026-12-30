@@ -5,7 +5,9 @@ Seules les translations effectivement choisies à l'aller sont inversables.
 Une branche retour indéterminée ne constitue pas une preuve d'asymétrie.
 """
 
+import json
 from ipaddress import ip_address
+from time import monotonic
 
 import contexts
 import engine
@@ -55,7 +57,94 @@ def _undo(hop, translation):
     return True
 
 
+MAX_PATHS = 32
+MAX_TOTAL_PATHS = 128
+MAX_TOTAL_STEPS = 4096
+MAX_TOTAL_BYTES = 4 * 1024 * 1024
+MAX_SECONDS = 2.0
+
+
+class Budget:
+    """Budget d'une seule requête, partagé par tous les chemins aller."""
+
+    def __init__(self):
+        self.paths = 0
+        self.steps = 0
+        self.size = 0
+        self.deadline = None
+
+    def check(self):
+        now = monotonic()
+        if self.deadline is None:
+            self.deadline = now + MAX_SECONDS
+        if (
+            now >= self.deadline
+            or self.paths >= MAX_TOTAL_PATHS
+            or self.size >= MAX_TOTAL_BYTES
+        ):
+            raise routing._BudgetReached
+
+    def step(self):
+        self.check()
+        if self.steps >= MAX_TOTAL_STEPS:
+            raise routing._BudgetReached
+        self.steps += 1
+
+    def include(self, analysis):
+        size = len(
+            json.dumps(analysis, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+        self.check()
+        if self.size + size > MAX_TOTAL_BYTES:
+            raise routing._BudgetReached
+        self.size += size
+        self.paths += 1
+
+
+def analyze_paths(compiled, forward, *, start=None, budget=None):
+    """Développer les meilleurs préfixes ex æquo à chaque saut retour.
+
+    Le curseur de l'aller fournit uniquement l'ordre des choix en profondeur.
+    Le budget retour est indépendant et inclut les préfixes rejoués. Chaque
+    branche repart avec ses propres liaisons NAT et son détecteur de boucle.
+    """
+    if budget is None:
+        budget = Budget()
+    cursor = routing._Branches()
+    paths = []
+    truncated = False
+    while True:
+        try:
+            budget.check()
+            analysis = _analyze(compiled, forward, start, cursor, budget)
+            budget.include(analysis)
+        except routing._BudgetReached:
+            truncated = True
+            break
+        paths.append(analysis)
+        if analysis["path"] and analysis["path"]["status"] == "hop_limit":
+            truncated = True
+        if cursor.pending is None:
+            break
+        if len(paths) >= MAX_PATHS:
+            truncated = True
+            break
+        cursor.advance()
+    return {
+        "paths": paths,
+        "complete": not truncated and all(a["verdict"] != "unknown" for a in paths),
+        "truncated": truncated,
+    }
+
+
 def analyze(compiled, forward, *, start=None):
+    """Conserver le diagnostic simple, arrêté au premier choix de routes."""
+    return _analyze(compiled, forward, start, None, None)
+
+
+def _analyze(compiled, forward, start, cursor, shared):
     """Suivre le meilleur préfixe vers le client, indépendamment du chemin attendu."""
     topology, route_index, _, _ = compiled
     profiles = topology["profiles"]
@@ -117,6 +206,8 @@ def analyze(compiled, forward, *, start=None):
     seen = set()
     budget = MAX_ROUTE_ROWS
     for _ in range(MAX_HOPS):
+        if shared is not None:
+            shared.step()
         state = (device, flow["src"], flow["dst"], flow["src_port"], flow["port"])
         if state in seen:
             return finish("loop", f"Boucle de routage retour sur {device}.")
@@ -166,6 +257,8 @@ def analyze(compiled, forward, *, start=None):
             return finish("hop_limit", "Budget de recherche des routes retour épuisé.")
         hop["steps"].append("route")
         matches = routing._matching_routes(entries, ip_address(hop["output"]["dst"]))
+        if cursor is not None and len(matches) > 1:
+            matches = [cursor.choose(matches)]
         if len(matches) > 1:
             hop["candidates"] = matches[:MAX_CANDIDATES]
             hop["candidate_count"] = len(matches)

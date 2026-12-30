@@ -69,8 +69,10 @@ async function api(route, body = {}) {
         (body.multipath ? sample.alternatives : sample.samples)[body.scenario],
       );
       if (!body.roundtrip) {
-        for (const path of result.paths || [result])
+        for (const path of result.paths || [result]) {
           delete path.return_analysis;
+          delete path.return_paths;
+        }
       }
       return result;
     }
@@ -619,6 +621,7 @@ function mapping() {
       ["ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""],
       ["Retour · Asymétrique", "198.18.51.5", "198.18.52.10", "51000"],
       ["Retour · Symétrique", "198.18.51.150", "198.18.52.10", "51000"],
+      ["ECMP · Allers et retours", "198.18.53.5", "198.18.54.10", "51000"],
     ];
     $("#trace-context").insertAdjacentHTML(
       "afterbegin",
@@ -627,7 +630,11 @@ function mapping() {
     f.scenario.onchange = () => {
       const [, source, target, port] = scenarios[f.scenario.selectedIndex];
       if (f.scenario.value.startsWith("ECMP ")) f.multipath.checked = true;
-      if (f.scenario.value.startsWith("Retour ·")) f.roundtrip.checked = true;
+      if (
+        f.scenario.value.startsWith("Retour ·") ||
+        f.scenario.value === "ECMP · Allers et retours"
+      )
+        f.roundtrip.checked = true;
       f.return_device.value = "";
       showReturnStart();
       f.src.value = source;
@@ -646,6 +653,7 @@ function mapping() {
       ["#carte/ecmp", "ECMP IPv6 · Est et Ouest"],
       ["#carte/asymetrie", "Retour · Asymétrique"],
       ["#carte/symetrie", "Retour · Symétrique"],
+      ["#carte/retours", "ECMP · Allers et retours"],
     ]).get(location.hash);
     if (sample && scenarios.some(([label]) => label === sample)) {
       f.scenario.value = sample;

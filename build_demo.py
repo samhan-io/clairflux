@@ -68,6 +68,7 @@ def snapshot():
                 ("ECMP IPv6 · Est et Ouest", "2001:db8:31::5", "2001:db8:32::10", ""),
                 ("Retour · Asymétrique", "198.18.51.5", "198.18.52.10", "51000"),
                 ("Retour · Symétrique", "198.18.51.150", "198.18.52.10", "51000"),
+                ("ECMP · Allers et retours", "198.18.53.5", "198.18.54.10", "51000"),
             ]
         )
         alternatives = {}

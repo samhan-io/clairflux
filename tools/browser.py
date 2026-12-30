@@ -8,6 +8,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from unittest.mock import patch
 
 from flask import Flask
 from playwright.sync_api import sync_playwright
@@ -195,6 +196,34 @@ def explore(page):
     page.locator("[data-branch][data-outcome=delivered]").click()
     navigate(page, "Retour")
     assert page.locator("#return-options").get_attribute("data-verdict") == "symmetric"
+    page.locator("select[name=scenario]").select_option(index=16)
+    navigate(page, "Tracer le chemin")
+    page.locator("[data-return-branch='1']").wait_for()
+    for i in range(2):
+        page.locator("[data-branch]").nth(i).click()
+        for j in range(2):
+            option = page.locator("[data-return-branch]").nth(j)
+            assert option.get_attribute("data-verdict") == (
+                "symmetric" if i == j else "asymmetric"
+            )
+            option.click()
+            assert ("Divergence" in scene.text_content()) == (i != j)
+            assert ("FW-Centre" if j == 0 else "RTR-Sud") in scene.text_content()
+    navigate(page, "Topologie")
+    for verdict, count in (("symmetric", 2), ("asymmetric", 2), ("mixed", 1)):
+        assert scene.locator(f'[data-return-verdict="{verdict}"]').count() == count
+    page.locator("[data-return-branch='0']").click()
+    with page.expect_download() as downloaded:
+        navigate(page, "Exporter le chemin")
+    saved = json.loads(downloaded.value.path().read_text(encoding="utf-8"))
+    assert saved["selected"]["current"] == 1 and saved["returnSelected"]["current"] == 0
+    pair = saved["branches"]["current"]["paths"][1]["return_paths"]["paths"][0]
+    assert pair["verdict"] == "asymmetric" and pair["path"] == saved["result"]
+    page.locator("#roundtrip").uncheck()
+    navigate(page, "Tracer le chemin")
+    page.locator("#map-canvas[data-status=delivered]").wait_for()
+    assert page.locator("#return-options").is_hidden()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     navigate(page, "Conformité")
     with page.expect_download() as download:
         page.locator("#report-download").click()
@@ -243,6 +272,17 @@ def check():
             page.goto(url)
             explore(page)
             navigate(page, "Cartographie")
+            with patch("return_path.MAX_TOTAL_PATHS", 1):
+                page.locator("select[name=scenario]").select_option(index=16)
+                navigate(page, "Tracer le chemin")
+                page.locator("#return-options").get_by_text(
+                    "Limite atteinte", exact=False
+                ).wait_for()
+                page.locator("[data-branch='1']").click()
+                page.locator("#return-options").get_by_text(
+                    "Aucun retour calculé", exact=False
+                ).wait_for()
+                assert not page.locator("[data-return-branch]").count()
             navigate(page, "Proposer une topologie")
             page.get_by_text("Ajouter un équipement du catalogue").click()
             page.locator("#catalog").select_option("fortinet-fortigate")
