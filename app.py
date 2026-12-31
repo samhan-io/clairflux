@@ -31,6 +31,7 @@ import routing
 import session_collect
 import stateful
 import tls_diagnostic
+import tls_events
 import vendors
 
 logger = logging.getLogger(__name__)
@@ -206,6 +207,18 @@ def api(db, route, data, user="demo", role="demo", cache=None):
     else:
         rules, current = fetch(db)
         topology = topology_for(db, current, rules)
+    if route == "tls_events":
+        if (
+            not identity.permissions(role)["equipment_read"]
+            or not db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
+        ):
+            raise PermissionError
+        if data["base"] != current:
+            raise ValueError("Version obsolète.")
+        return {
+            "items": tls_events.recent(db, current, topology)[:100],
+            "collectors": tls_events.status(db, current),
+        }
     if route == "trace":
         if data["base"] != current:
             raise ValueError("Version obsolète.")
@@ -251,6 +264,8 @@ def api(db, route, data, user="demo", role="demo", cache=None):
                     result["paths"] if multipath else [result],
                     data.get("tls_sni", ""),
                     sample=sample,
+                    topology=topology,
+                    reference=data.get("tls_event", ""),
                 )
         # Chaque branche utilise son propre flux traduit et la même version
         # compilée que l’aller. Aucun état de session n'est partagé.

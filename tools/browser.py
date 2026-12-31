@@ -17,6 +17,7 @@ from waitress import create_server
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
 import identity
+import test_tls_watch as lab
 
 
 @contextmanager
@@ -248,6 +249,10 @@ def explore(page):
         panel = page.locator(f'[data-tls-side="{side}"][data-verdict="blocked"]')
         panel.wait_for()
         assert "Expiré le" in panel.inner_text()
+        assert (
+            "DEMO-" + side
+            in page.locator("#tls-panel [data-tls-event=matched]").inner_text()
+        )
         assert "Échec TLS" in page.locator("#map-summary").inner_text()
         assert page.locator("#map-view [stroke-dasharray]").count()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -443,6 +448,28 @@ def check():
                 navigate(page, "Déconnexion")
                 page.locator("[name=username]").wait_for()
             print("PASS import, décision séparée et consultation")
+        target = Path(tmp) / "events.sqlite"
+        args = lab.setup_lab(target)
+        with closing(app.connect(target)) as db, db:
+            identity.provision(db, "reader", "viewer", password=password)
+        with serve(app.create_app(target, "http://127.0.0.1:19864"), 19864) as url:
+            page.goto(url)
+            page.locator("[name=username]").fill("reader")
+            page.locator("[name=password]").fill(password)
+            navigate(page, "Connexion")
+            navigate(page, "Cartographie")
+            args.syslog.write_text(
+                lab.log(lab.failure(lab.BACK), lab.signal()), encoding="utf-8"
+            )
+            assert lab.tls_watch.poll(args) == 2
+            navigate(page, "Alertes TLS")
+            navigate(page, "Tracer ce flux")
+            page.locator("#map-canvas[data-status=tls_blocked]").wait_for()
+            assert "X.509 10" in page.locator("#tls-panel").inner_text()
+            assert page.locator("[name=src_port]").input_value() == "51234"
+            page.locator("[name=src_port]").fill("51235")
+            assert not page.locator("[name=tls_event]").input_value()
+            print("PASS journal TLS, SNAT, consultation et diagnostic serveur")
         browser.close()
         assert not errors, errors
 

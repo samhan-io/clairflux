@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import engine
+import tls_events
 
 MAX_AGE = timedelta(minutes=5)
 VALIDATION = ("strict", "ignore", "unknown")
@@ -103,15 +104,10 @@ def normalize(raw):
         or bool(src) != bool(src_port)
     ):
         raise ValueError("Source et port client à fournir ensemble.")
-    if not src and any(
-        raw[side].get("handshake", "unknown") != "unknown"
-        for side in ("client", "server")
-    ):
+    client, server = _leg(raw["client"]), _leg(raw["server"])
+    if not src and any(leg["handshake"] != "unknown" for leg in (client, server)):
         raise ValueError("Une négociation nécessite le tuple client exact.")
-    if (
-        raw["client"].get("handshake") == "failed"
-        and raw["server"].get("handshake", "unknown") != "unknown"
-    ):
+    if client["handshake"] == "failed" and server["handshake"] != "unknown":
         raise ValueError("Chronologie TLS contradictoire.")
     return {
         "src": src,
@@ -124,8 +120,8 @@ def normalize(raw):
         "member_port": raw["member_port"],
         "sni": engine._label(raw["sni"], "sni", allow_empty=True).lower(),
         "observed_at": _date(raw["observed_at"], "observed_at"),
-        "client": _leg(raw["client"]),
-        "server": _leg(raw["server"]),
+        "client": client,
+        "server": server,
     }
 
 
@@ -134,6 +130,8 @@ def save(db, version, raw):
     if type(version) is not int or version < 1:
         raise ValueError("Version de relevé TLS invalide.")
     row = normalize(raw)
+    if datetime.fromisoformat(row["observed_at"]) > datetime.now(UTC):
+        raise ValueError("Observation TLS future.")
     db.execute("""CREATE TABLE IF NOT EXISTS tls_observations (
         version INTEGER NOT NULL,
         device TEXT NOT NULL,
@@ -308,7 +306,7 @@ def demo(sni, now):
     ]
 
 
-def attach(db, version, paths, sni, *, sample=False):
+def attach(db, version, paths, sni, *, sample=False, topology=None, reference=""):
     """Corréler sur le tuple vu par le BIG-IP après les éventuels NAT amont."""
     now = datetime.now(UTC)
     sni = engine._label(sni, "sni", allow_empty=True).lower()
@@ -318,8 +316,20 @@ def attach(db, version, paths, sni, *, sample=False):
         for h in path["hops"]
         if h.get("virtual") and h["input"]["proto"] == "tcp"
     ]
-    if not hops:
+    if not isinstance(reference, str) or len(reference) > 96:
+        raise ValueError("Référence TLS invalide.")
+    if not hops and not reference:
         return
+    events = [] if sample or not topology else tls_events.recent(db, version, topology)
+    if reference:
+        events = [e for e in events if e["reference"] == reference]
+    by_flow = {}
+    for e in events:
+        if e["side"]:
+            by_flow.setdefault(
+                (e["device"], e["src"], e["src_port"], e["dst"], e["port"]), []
+            ).append(e)
+    matched = False
     records = demo(sni, now) if sample else read(db, version, sni)
     index = {
         (
@@ -337,7 +347,37 @@ def attach(db, version, paths, sni, *, sample=False):
     for hop in hops:
         vip = hop["virtual"]
         member = vip.get("member")
-        if not member:
+        flow = hop["input"]
+        candidates = [
+            e
+            for e in by_flow.get(
+                (
+                    hop["device"],
+                    flow["src"],
+                    flow["src_port"],
+                    flow["dst"],
+                    flow["port"],
+                ),
+                (),
+            )
+            if (
+                e["side"] == "client"
+                or (
+                    member
+                    and (e["member"], e["member_port"], e["member_rd"])
+                    == (
+                        member["ip"],
+                        member["port"],
+                        member.get("route_domain", e["dst_rd"]),
+                    )
+                )
+            )
+        ]
+        if candidates:
+            matched = True
+            hop["tls"] = _automatic(candidates, vip["id"], sni)
+            continue
+        if not member or reference:
             continue
         name = vip["id"] if not sample else "/Common/" + vip["id"]
         flow = hop["input"]
@@ -365,3 +405,69 @@ def attach(db, version, paths, sni, *, sample=False):
                 **diagnose(row, now),
                 "source": "demo" if sample else "snapshot",
             }
+            if sample:
+                side = hop["tls"]["blocked_at"]
+                hop["tls"]["event"] = {
+                    "side": side,
+                    "code": "certificate_expired",
+                    "reason": "Certificat expiré",
+                    "observed_at": row["observed_at"],
+                    "reference": "DEMO-" + side,
+                    "ambiguous": False,
+                }
+    if reference and not matched:
+        raise ValueError(
+            "Alerte TLS expirée ou incompatible avec ce chemin. Actualisez les alertes."
+        )
+
+
+def _automatic(candidates, virtual, sni):
+    """Le tuple est observé. Un message LTM ne donne ni certificat ni SNI."""
+    item = candidates[0]
+    ambiguous = len(candidates) > 1 or bool(sni)
+    side = "" if ambiguous else item["side"]
+    reason = (
+        item["reason"]
+        if side
+        else ("SNI non journalisé" if sni else "Plusieurs événements possibles")
+    )
+    event = {
+        "side": side,
+        "code": item["code"],
+        "reason": reason,
+        "ambiguous": ambiguous,
+        "observed_at": item["observed_at"] if side else "",
+        "reference": item["reference"] if side else "",
+    }
+
+    def leg(key):
+        failed = side == key
+        return {
+            "enabled": None,
+            "profile": "",
+            "sni": "",
+            "validation": "unknown",
+            "cert": "",
+            "expires_at": "",
+            "expired": None,
+            "alert": item["code"] if failed else "",
+            "handshake": "failed" if failed else "unknown",
+            "status": "blocked" if failed else "unknown",
+            "message": reason if failed else "Négociation non documentée.",
+        }
+
+    return {
+        "client": leg("client"),
+        "server": leg("server"),
+        "virtual": virtual,
+        "source": "automatic",
+        "event": event,
+        "member": item["member"] if side else "",
+        "member_port": item["member_port"] if side else 0,
+        "status": "blocked" if side else "unknown",
+        "blocked_at": side,
+        "observed_at": event["observed_at"],
+        "message": "Échec TLS sur ce flux TCP · SNI non journalisé"
+        if side
+        else reason + " · consultez les alertes TLS",
+    }

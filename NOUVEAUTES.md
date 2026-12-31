@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.8 — Bêta du 31 décembre 2026
+
+- [Collecte automatique des échecs TLS BIG-IP](docs/f5-tls-events.md) par lecture iControl REST expérimentale ou suivi d’un fichier syslog dédié. Le service fonctionne en lecture seule sur le BIG-IP.
+- Dans Cartographie, ouvrir Alertes TLS puis Tracer ce flux. La carte distingue un échec observé, un indice de vérification X.509 et une attribution incertaine. L’association côté serveur après SNAT demande une télémétrie complémentaire.
+- Tests sur journaux synthétiques et réponses simulées. Qualification sur appliance à effectuer.
+
 ## 0.3.7 — Bêta du 31 décembre 2026
 
 - Diagnostic TLS BIG-IP sur la carte, profils Client SSL et Server SSL, certificats, SNI et observations par membre. Deux exemples fictifs distinguent les échecs côté VIP et côté serveur.

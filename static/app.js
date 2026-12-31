@@ -808,7 +808,7 @@ function mapping() {
   content.innerHTML = `<section id="map-shell">
 <div id="map-query">
 <form id="trace-form">
-<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label><label><input id="roundtrip" name="roundtrip" type="checkbox">Calculer le retour</label><label>Nom TLS (SNI)<input name="tls_sni" maxlength="160" placeholder="app.exemple.fr" autocomplete="off"></label><label id="return-start" hidden>Départ retour<select id="return-device" name="return_device"><option value="">Dernier saut aller</option>${opts(devices)}</select></label></div>
+<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label><label><input id="roundtrip" name="roundtrip" type="checkbox">Calculer le retour</label><label>Nom TLS (SNI)<input name="tls_sni" maxlength="160" placeholder="app.exemple.fr" autocomplete="off"></label><input type="hidden" name="tls_event"><label id="return-start" hidden>Départ retour<select id="return-device" name="return_device"><option value="">Dernier saut aller</option>${opts(devices)}</select></label></div>
 <div class="flow-band">
 <label>IP source<input name="src" required value="10.10.1.5" autocomplete="off"></label>
 <label>Port source<input name="src_port" type="number" min="1" max="65535" placeholder="Optionnel"></label>
@@ -874,9 +874,46 @@ function mapping() {
       .querySelector("#trace-context")
       .insertAdjacentHTML(
         "beforeend",
-        '<button type="button" id="equipment-open">Équipements</button>',
+        '<button type="button" id="equipment-open">Équipements</button><button type="button" id="tls-events-open">Alertes TLS</button>',
       );
     $("#equipment-open").onclick = () => equipmentRegistry().catch(error);
+    $("#tls-events-open").onclick = async () => {
+      try {
+        const { items, collectors } = await api("tls_events", {
+          base: state.current,
+        });
+        modal(
+          "Alertes TLS",
+          `<p>Les 100 derniers échecs des cinq dernières minutes. Sélectionnez une alerte attribuée pour tracer son flux.</p><p>${collectors.length ? collectors.map((c) => esc(c.device) + " · dernière lecture réussie " + esc(c.at) + " · " + esc(c.lines) + " ligne(s) sélectionnée(s)").join("<br>") : "Aucune collecte enregistrée pour cette version."}</p><div class="tls-event-list">${items.length ? items.map((item, i) => `<article data-tls-observation="${i}"><b>${esc(item.device)} · ${esc(item.side === "client" ? "Client → VIP" : item.side === "server" ? "BIG-IP → serveur" : "Observation non attribuée")}</b><p>${esc(item.observed_at)} · ${esc(item.reason || item.code || "Cause indéterminée")}</p><p>${esc(item.reference)} · ${esc(item.src)}:${esc(item.src_port)} → ${esc(item.dst)}:${esc(item.port)}</p>${item.side && !item.ambiguous && /^[a-f0-9]{64}$/i.test(item.reference) ? `<button type="button" data-tls-trace="${i}">Tracer ce flux</button>` : "<p>Observation non attribuée</p>"}</article>`).join("") : "<p>Aucune alerte TLS relevée.</p>"}</div>`,
+        );
+        for (const button of box.querySelectorAll("[data-tls-trace]"))
+          button.onclick = () => {
+            const item = items[Number(button.dataset.tlsTrace)];
+            if (
+              ![...f.device.options].some(
+                (option) => option.value === item.device,
+              )
+            )
+              f.device.add(new Option(item.device, item.device));
+            f.device.value = item.device;
+            f.src.value = item.src;
+            f.src_port.value = item.src_port;
+            f.dst.value = item.dst;
+            f.port.value = item.port;
+            f.proto.value = "tcp";
+            f.multipath.checked = true;
+            f.roundtrip.checked = false;
+            showReturnStart();
+            f.tls_sni.value = "";
+            if (f.candidate) f.candidate.value = "";
+            f.tls_event.value = item.reference;
+            box.close();
+            formTrace.requestSubmit();
+          };
+      } catch (e) {
+        error(e);
+      }
+    };
   }
   function showReturnStart() {
     $("#return-start").hidden = !f.roundtrip.checked || !!window.preview;
@@ -1013,7 +1050,10 @@ function mapping() {
         <p>Entrée · <code>${flow(hop.input)}</code></p>
         ${
           hop.tls
-            ? ["client", "server"]
+            ? (hop.tls.event
+                ? `<p class="tls-event" data-tls-event="${esc(hop.tls.event.ambiguous ? "ambiguous" : "matched")}">${esc(tlsEventText(hop.tls))}</p>`
+                : "") +
+              ["client", "server"]
                 .map((side) => {
                   const t = hop.tls[side];
                   return `<p><b>${side === "client" ? "Client → VIP" : "BIG-IP → serveur"}</b> · ${esc(t.profile)} · ${esc(t.message)} ${esc(t.cert)} ${esc(t.expires_at)} ${esc(t.alert)}</p>`;

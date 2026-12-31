@@ -3,7 +3,7 @@
 
 from datetime import UTC, datetime
 
-from connectors.bigip import _get, _items, _name
+from connectors.bigip import _check_virtual_rules, _get, _items, _name
 from vendors import check
 
 
@@ -64,10 +64,8 @@ def fetch(client, virtual, sni):
         and vs.get("enabled") is True
         and not vs.get("disabled")
     )
-    check(
-        not vs.get("rules") and not vs.get("policies"),
-        "Sélection dynamique du profil non déterministe.",
-    )
+    check(not vs.get("policies"), "Sélection dynamique du profil non déterministe.")
+    _check_virtual_rules(client, vs)
     attached = _items(client, base + "/profiles?$select=fullPath,context")
     check(len(attached) <= 128)
     result = {}

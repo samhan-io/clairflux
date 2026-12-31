@@ -152,6 +152,33 @@ function packetSteps(h, verbose = false) {
 
 // Un emplacement par visite, y compris si le même équipement réapparaît.
 
+function tlsEventText(tls) {
+  const event = tls?.event;
+  if (!event) return "";
+  const source =
+    tls.source === "demo"
+      ? "Scénario fictif"
+      : tls.source === "automatic"
+        ? "Événement collecté"
+        : "Relevé";
+  const cause = event.ambiguous
+    ? event.reason || "Cause indéterminée"
+    : event.reason || event.code || "Cause indéterminée";
+  return [
+    source,
+    event.side === "client"
+      ? "Client → VIP"
+      : event.side === "server"
+        ? "BIG-IP → serveur"
+        : "Côté indéterminé",
+    cause,
+    event.code,
+    event.reference,
+    event.observed_at,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 function drawTrace(
   result,
   walk = false,
@@ -451,6 +478,12 @@ function drawTrace(
         if (check.ref) line(check.ref);
       }
       if (tls) {
+        if (tls.event) {
+          section(
+            tls.event.ambiguous ? "Événement TLS ambigu" : "Événement TLS",
+          );
+          line(tlsEventText(tls));
+        }
         for (const [side, label] of [
           ["client", "Déchiffrement"],
           ["server", "Rechiffrement"],

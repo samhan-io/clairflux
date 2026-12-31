@@ -1,6 +1,6 @@
 # Diagnostic TLS sur F5 BIG-IP LTM
 
-La bêta 0.3.7 associe les profils TLS de la VIP et les preuves horodatées du membre aux chemins TCP. [Échec côté serveur](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Échec côté client](https://samhan-io.github.io/clairflux/demo/#carte/tls-client). Ces deux démonstrations sont fictives. Les essais automatisés utilisent des réponses iControl synthétiques et un serveur TLS local.
+La bêta 0.3.8 associe les profils TLS de la VIP et les preuves horodatées du membre aux chemins TCP. [Échec côté serveur](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Échec côté client](https://samhan-io.github.io/clairflux/demo/#carte/tls-client). Ces deux démonstrations sont fictives. Les essais automatisés utilisent des réponses iControl synthétiques et un serveur TLS local.
 
 ## Identifier le côté de la négociation
 
@@ -51,4 +51,4 @@ python -m tls_collect --db instance.sqlite --account svc-tls --base 17 --file re
 
 Dans **Cartographie**, saisir le SNI, les adresses, le port source et le port de service. L’association utilise le tuple entrant au saut BIG-IP après les traductions amont, la VIP, le membre et la version de politique. Le rapport donne la priorité aux observations spécifiques sur les profils généraux. Une alerte associée à un échec récent est requise pour afficher un blocage. Une expiration seule reste un risque. Les observations futures ou vieilles de plus de cinq minutes ne prouvent aucun refus. Le tracé après l’échec est théorique. Le routage retour ne démontre pas qu’un paquet applicatif a effectivement circulé.
 
-Le pilote ne collecte pas automatiquement les journaux de négociation. La liaison au flux dépend de la qualité des observations fournies, notamment en cas de réutilisation rapide des ports. Les rapports ne couvrent pas les certificats clients mTLS. [Tests du pilote et de la corrélation](../test_bigip_tls.py) · [Test TLS local](../test_https.py).
+Le service [tls_watch](f5-tls-events.md) relève automatiquement les échecs de négociation TCP et les présente dans **Cartographie → Alertes TLS**. La liaison au flux dépend de la qualité des observations fournies, notamment en cas de réutilisation rapide des ports. L’iRule facultative fournit un indice de vérification du certificat client mTLS, sans inventaire complet de la chaîne. [Tests du pilote et de la corrélation](../test_bigip_tls.py) · [Test TLS local](../test_https.py).

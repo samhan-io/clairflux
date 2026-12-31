@@ -1019,6 +1019,31 @@ body:has(.expanded) {
   stroke-opacity: 1;
   stroke-dasharray: 5 4;
 }
+.tls-event-list {
+  display: grid;
+  gap: 0.6rem;
+  max-height: 60vh;
+  overflow: auto;
+}
+.tls-event-list article {
+  border: 1px solid #c8d8df;
+  border-radius: 0.5rem;
+  padding: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.tls-event-list p {
+  margin: 0.35rem 0;
+}
+.tls-event {
+  padding: 0.6rem;
+  border-inline-start: 3px solid #bf3546;
+  background: #fff3f3;
+  overflow-wrap: anywhere;
+}
+.tls-event[data-tls-event="ambiguous"] {
+  border-color: #b57b18;
+  background: #fff8e9;
+}
 #tls-panel {
   padding: 12px 20px;
   color: #25445a;

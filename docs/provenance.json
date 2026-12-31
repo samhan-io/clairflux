@@ -69,7 +69,7 @@
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
     "reviewed": "2026-12-31",
-    "sha256": "cc33ca91f789798e2354098d67fad58beeeebceaf65a44909ea90278e3d15171"
+    "sha256": "8e6987c09e85faf4b511f286bf1895ac9ce18b60e55b443a6b25cfcbe4bcbfb3"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
@@ -81,13 +81,13 @@
     "license": "GPL-3.0-only",
     "origin": "Structure de l’application ClairFlux",
     "reviewed": "2026-12-31",
-    "sha256": "4b821246373362cc2c4d6cc9dd17055cf72dd5f746b6115973746a769b9c61cb"
+    "sha256": "c5fb5509ceee69cdc4586e4593e28bf756daa7b45ffbc814517a950e32928069"
   },
   "static/map.js": {
     "license": "GPL-3.0-only",
     "origin": "Interactions de la carte ClairFlux et diagnostic par segment TLS",
     "reviewed": "2026-12-31",
-    "sha256": "fc3525a5c30d35d7b08e9668aa31e8dd8576029e53ed5201f72352ae4d38c2eb"
+    "sha256": "0cbc3836a6bdd882d0efd1cb8e16648e0b2cd37bfa331a53403eed43e6b6e04f"
   },
   "static/overview.js": {
     "license": "GPL-3.0-only",
@@ -99,7 +99,7 @@
     "license": "GPL-3.0-only",
     "origin": "Styles de l’application et de sa carte",
     "reviewed": "2026-12-31",
-    "sha256": "b228028779f8de57834043d7e5d9e23ba504dd6c44f6e5489f2bec9f0963c0fe"
+    "sha256": "3317a547bdc1368f7b6a2adeec178f5db91450db70e21c77a21376731f73d24a"
   },
   "static/targets.json": {
     "license": "GPL-3.0-only",
@@ -111,13 +111,13 @@
     "license": "GPL-3.0-only",
     "origin": "Cartes de parcours, contextes logiques et étapes du traitement TLS",
     "reviewed": "2026-12-31",
-    "sha256": "5080294a4f3d72fb291c55b1c3015523c0bc3de642e8c4a44f8aab8f9df6cdd7"
+    "sha256": "4cdd46d8be1a6e449eddbe8a9dbae63e84a4ac17bf8b59d288eedc1541e8b00f"
   },
   "tools/catalog.html": {
     "license": "GPL-3.0-only",
     "origin": "Gabarit du catalogue de compatibilité ClairFlux",
     "reviewed": "2026-12-31",
-    "sha256": "1ad5031cd70d564bd5f67619241f29d7010791343b2d1112cafec6186b174633"
+    "sha256": "1f89aa9afacbfc7cfe9893b698acf66250ed5e49f2eaf66b56dee78702e34ae3"
   },
   "tools/catalog.py": {
     "license": "GPL-3.0-only",

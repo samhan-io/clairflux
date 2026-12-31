@@ -87,6 +87,7 @@ function mountMap(form, nodes, edges, renderPath) {
   function status(r) {
     if (r.hops?.some((h) => h.tls?.blocked_at)) return "Échec TLS observé";
     if (r.hops?.some((h) => h.tls?.status === "risk")) return "Risque TLS";
+    if (r.hops?.some((h) => h.tls?.event?.ambiguous)) return "TLS indéterminé";
     const known = {
       loop: "Boucle",
       no_route: "Route absente",
@@ -213,7 +214,7 @@ function mountMap(form, nodes, edges, renderPath) {
         <p>${esc(s.message)} ${esc(s.alert || "")}</p>
         ${key === "server" ? "Contrôle d’expiration · " + { strict: "rejet configuré", ignore: "ignoré", unknown: "inconnu" }[s.validation] : ""}</article>`;
         };
-        return `<div class="tls-head"><b>${esc(h.device)} · ${esc(t.virtual)}</b> · ${t.source === "demo" ? "Scénario fictif" : "Relevé"} · ${esc(t.observed_at)} · ${esc(t.message)}</div><div class="tls-legs">${segment("client", "Client → VIP", "Déchiffrement")}${segment("server", "BIG-IP → " + t.member + " · " + t.member_port, "Rechiffrement")}</div>`;
+        return `<div class="tls-head"><b>${esc(h.device)} · ${esc(t.virtual)}</b> · ${t.source === "demo" ? "Scénario fictif" : t.source === "automatic" ? "Événement collecté" : "Relevé"} · ${esc(t.observed_at)} · ${esc(t.message)}</div>${t.event ? `<p class="tls-event" data-tls-event="${t.event.ambiguous ? "ambiguous" : "matched"}">${esc(tlsEventText(t))}</p>` : ""}<div class="tls-legs">${segment("client", "Client → VIP", "Déchiffrement")}${segment("server", t.member ? "BIG-IP → " + t.member + " · " + t.member_port : "BIG-IP → membre inconnu", "Rechiffrement")}</div>`;
       })
       .join("");
     const options = $("#path-options");
@@ -384,7 +385,9 @@ function mountMap(form, nodes, edges, renderPath) {
           r.status === "denied"
         ? "stop"
         : r.status === "delivered" &&
-            !tlsHops.some((h) => h.tls.status === "risk")
+            !tlsHops.some(
+              (h) => h.tls.status === "risk" || h.tls.event?.ambiguous,
+            )
           ? "ok"
           : "warn";
     set(
@@ -592,7 +595,11 @@ function mountMap(form, nodes, edges, renderPath) {
       showMap("network");
     }
   };
-  form.oninput = reset;
+  form.oninput = (event) => {
+    if (event.target.name !== "tls_event" && form.elements.tls_event)
+      form.elements.tls_event.value = "";
+    reset();
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const id = ++request;
@@ -635,6 +642,15 @@ function mountMap(form, nodes, edges, renderPath) {
           : "forward",
     };
 
+    if (sets && query.tls_event) {
+      const index = current.paths.findIndex((path) =>
+        path.hops.some((h) => h.tls?.event?.reference === query.tls_event),
+      );
+      if (index >= 0) {
+        model.selected.current = index;
+        model.current = current.paths[index];
+      }
+    }
     if (
       sets &&
       query.roundtrip &&

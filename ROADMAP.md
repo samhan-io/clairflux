@@ -1,6 +1,6 @@
 # Feuille de route officielle de ClairFlux
 
-État du 31 décembre 2026 · Bêta 0.3.7 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
+État du 31 décembre 2026 · Bêta 0.3.8 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
 
 Ce document centralise les travaux connus. Les priorités indiquent un ordre de travail, sans date de livraison promise. Un test sur données synthétiques ne qualifie aucun firmware. Les changements proposés restent soumis à une revue humaine. Le logiciel n’écrit pas sur les équipements.
 
@@ -12,7 +12,7 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 | Accès | Comptes locaux et LDAPS, rôles, séparation demandeur et décideur, gestionnaire d’inventaire. | [Droits](docs/registre-postgresql.md). Les autorisations sont globales. |
 | Carte | IPv4 et IPv6, règles d’origine quand connues, NAT, routes, contextes, ECMP aller et retour et divergences. | [Modèle de routage](ROUTING.md). Les branches sont bornées et les données manquantes doivent rester visibles. |
 | Sessions | Corrélation par tuple et par membre, réplication ou refus signalé, observabilité des incertitudes. | [Relevés HA](docs/collecte-ha.md). La santé du cluster ne prouve pas la présence d’une session. |
-| BIG-IP TLS | Profils Client SSL et Server SSL, SNI, échéances, analyse par membre et localisation des alertes importées. | [Protocole de validation](docs/bigip-tls.md). Réponses iControl simulées et essais TLS locaux. |
+| BIG-IP TLS | Profils Client SSL et Server SSL, SNI, échéances, analyse par membre et [alertes LTM automatiques](docs/f5-tls-events.md). | [Protocole de validation](docs/bigip-tls.md). Réponses iControl simulées et essais TLS locaux. |
 | Revue | Alertes, doublons, règles masquées, changements, tableau de bord, export de revue NIST. | [Périmètre du rapport](COMPLIANCE.md). Aucune certification. |
 
 ## P0 · Conditions à satisfaire avant qualification en production
@@ -32,7 +32,8 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 
 ## P1 · Étendre les analyses et l’exploitation
 
-- [ ] **TLS-02** Corréler automatiquement les événements BIG-IP aux flux. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7. Ajouter les alertes avant échéance.
+- [x] **TLS-02** Corréler les échecs BIG-IP 01260013 aux flux TCP par API ou syslog. [Limites et procédure](docs/f5-tls-events.md).
+- [ ] **TLS-03** Qualifier les formats par version TMOS sur appliance, tester les rotations sous charge et les réutilisations de ports. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7. Ajouter les alertes avant échéance.
 - [ ] **NET-02** Étendre les décisions par zones, applications, VRF, PBR et routes apprises. Identifier les ambiguïtés de ports, bindings CGNAT et traductions intercontextes. Comparer les chemins avant et après changement.
 - [ ] **HA-02** Automatiser les relevés de synchronisation et de sessions BIG-IP et SNS. Distinguer santé du cluster, synchronisation de configuration et état de session.
 - [ ] **COL-02** Étendre les pilotes SSH et API, suivre dernière réussite, erreurs et ancienneté, planifier la collecte et historiser les écarts détectés. Séparer configuration déclarée et état effectif.

@@ -4,9 +4,13 @@
 import json
 import re
 from ipaddress import ip_address, ip_network
+from pathlib import Path
 
 import engine
 from vendors import check, fields, unique
+
+_TELEMETRY_NAME = "/Common/clairflux-tls"
+_TELEMETRY_FILE = Path(__file__).resolve().parents[1] / "examples/clairflux-tls.tcl"
 
 
 def _get(client, path):
@@ -31,6 +35,35 @@ def _name(value):
         and re.fullmatch(r"/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", value)
     )
     return value.replace("/", "~")
+
+
+def _check_virtual_rules(client, virtual):
+    """Autoriser uniquement la règle de télémétrie embarquée, après lecture."""
+    rules = virtual.get("rules")
+    if rules is None or rules == []:
+        return
+    check(rules == [_TELEMETRY_NAME], "iRule associée non représentable.")
+    row = _get(
+        client,
+        "ltm/rule/" + _name(_TELEMETRY_NAME) + "?$select=fullPath,apiAnonymous",
+    )
+    body = row.get("apiAnonymous")
+    check(
+        row.get("fullPath") == _TELEMETRY_NAME and isinstance(body, str),
+        "iRule de télémétrie non vérifiable.",
+    )
+    try:
+        expected = _TELEMETRY_FILE.read_bytes().decode("utf-8")
+    except OSError, UnicodeError:
+        raise ValueError("Référence locale de l’iRule indisponible.") from None
+    # Les fins de lignes et le dernier saut peuvent varier à l'import.
+    # Comparer tous les autres caractères, commentaires compris.
+    check(
+        expected
+        and body.replace("\r\n", "\n").removesuffix("\n")
+        == expected.replace("\r\n", "\n").removesuffix("\n"),
+        "Le corps de l’iRule diffère de la version fournie.",
+    )
 
 
 def _domain_id(value):
@@ -236,7 +269,6 @@ def fetch(client, options):
             not any(
                 vs.get(key)
                 for key in (
-                    "rules",
                     "policies",
                     "persist",
                     "fallbackPersistence",
@@ -246,6 +278,7 @@ def fetch(client, options):
                 )
             )
         )
+        _check_virtual_rules(client, vs)
         translation = vs.get("sourceAddressTranslation", {})
         mode = translation.get("type", "none")
         check(mode in ("none", "automap", "snat"))
