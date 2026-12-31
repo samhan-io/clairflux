@@ -32,6 +32,8 @@ import session_collect
 import stateful
 import tls_diagnostic
 import tls_events
+import tls_runner
+import tls_settings
 import vendors
 
 logger = logging.getLogger(__name__)
@@ -88,6 +90,7 @@ def init(db, demo_mode=True):
     identity.init(db)
     if not demo_mode:
         equipment.init(db)
+        tls_settings.init(db)
     db.commit()
 
 
@@ -180,6 +183,8 @@ class ActiveVersion:
 
 def api(db, route, data, user="demo", role="demo", cache=None):
     """Appliquer une opération locale dans la transaction ouverte par le serveur."""
+    if route in ("tls_config", "save_tls_config"):
+        return tls_settings.configure(db, data, user, role, route == "save_tls_config")
     if route in ("equipment", "equipment_history", "save_equipment"):
         if (
             not identity.permissions(role)["equipment_read"]
@@ -189,7 +194,13 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         if route == "save_equipment":
             if not identity.permissions(role)["equipment_write"]:
                 raise PermissionError
-            return equipment.save(db, data, user)
+            saved = equipment.save(db, data, user)
+            # Une adresse modifiée ne doit jamais hériter du jeton précédent.
+            db.execute(
+                "UPDATE tls_jobs SET enabled=0,sealed='',generation=generation+1,status='changed' WHERE device=?",
+                (saved["id"],),
+            )
+            return saved
         if route == "equipment_history":
             return {"items": equipment.history(db, data["id"])}
         return {
@@ -597,7 +608,14 @@ def create_app(filename, origin, demo=False):
                 # Le verrou précède la vérification des droits et de la version.
                 db.execute(
                     "BEGIN IMMEDIATE"
-                    if route in ("propose", "decide", "logout", "save_equipment")
+                    if route
+                    in (
+                        "propose",
+                        "decide",
+                        "logout",
+                        "save_equipment",
+                        "save_tls_config",
+                    )
                     else "BEGIN"
                 )
                 who = ("demo", "demo") if demo else identity.session(db, token)
@@ -683,11 +701,16 @@ if __name__ == "__main__":
         logger.info("Origine %s, démonstration=%s", origin, args.demo)
         if args.open:
             webbrowser.open(origin)
-        serve(
-            application,
-            host=args.bind,
-            port=args.port,
-            threads=6,
-            max_request_body_size=2100000,
-            expose_tracebacks=False,
-        )
+        stop = None if args.demo else tls_runner.start(filename)
+        try:
+            serve(
+                application,
+                host=args.bind,
+                port=args.port,
+                threads=6,
+                max_request_body_size=2100000,
+                expose_tracebacks=False,
+            )
+        finally:
+            if stop:
+                stop.set()

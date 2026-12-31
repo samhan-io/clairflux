@@ -655,8 +655,10 @@ async function equipmentRegistry(search = "") {
     );
 
     $("#equipment-list").innerHTML = rows.length
-      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
+      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${state.role === "admin" && item.technology === "f5-bigip-ltm" && item.transport === "api" && !item.archived ? `<button type="button" data-equipment-tls="${i}">Collecte TLS</button>` : ""} ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
       : "<p>Aucun équipement trouvé.</p>";
+    for (const b of box.querySelectorAll("[data-equipment-tls]"))
+      b.onclick = () => tlsConfig(rows[+b.dataset.equipmentTls]).catch(error);
     for (const b of box.querySelectorAll("[data-equipment-edit]"))
       b.onclick = () => edit(rows[+b.dataset.equipmentEdit]);
     for (const b of box.querySelectorAll("[data-equipment-history]"))
@@ -727,6 +729,67 @@ async function equipmentRegistry(search = "") {
           error(e);
         }
       };
+  }
+  async function tlsConfig(row) {
+    const config = await api("tls_config", { id: row.id });
+    if (row.revision !== config.revision)
+      throw Error("Fiche modifiée. Rouvrez les équipements.");
+    const container = $("#equipment-form");
+    container.innerHTML = `<form id="equipment-tls-config"><h3>Collecte des alertes TLS · ${esc(row.id)}</h3>
+      <p>Dernière tentative · ${esc(config.last_run || "Aucune")}</p>
+      <p>Origine · <code>${esc(config.origin)}</code></p><p>État · ${esc(config.status || "Inconnu")} · Politique ${esc(config.base)} · Fiche ${esc(config.revision)}</p>
+      <label><input type="checkbox" name="enabled" ${config.enabled ? "checked" : ""}> Activer la collecte automatique</label>
+      <div class="equipment-fields">
+      <label>Source<select name="mode"><option value="api" ${config.mode === "api" ? "selected" : ""}>API iControl REST</option><option value="syslog" ${config.mode === "syslog" ? "selected" : ""}>Journal syslog dédié</option></select></label>
+      <label>Nom du BIG-IP dans le journal<input name="hostname" required maxlength="253" autocomplete="off" value="${esc(config.hostname || "")}"></label>
+      <label>Fuseau horaire du journal<input name="timezone" required maxlength="128" autocomplete="off" value="${esc(config.timezone || "UTC")}" placeholder="UTC ou Europe/Paris"></label>
+      <label>Intervalle en secondes<input name="interval" type="number" min="5" max="3600" required value="${Number(config.interval) || 5}"></label>
+      <label id="tls-token-label">Jeton API<input name="token" type="password" autocomplete="new-password" maxlength="4096" placeholder="${config.has_token ? "Laisser vide pour conserver le jeton" : "Jeton de lecture"}"></label>
+      </div><p id="tls-file-label">Fichier syslog · <code>${esc(config.filename || "Indisponible")}</code></p>
+      <p>Désactiver la collecte ou choisir syslog supprime le jeton enregistré. Une lecture réussie ne garantit pas la réception de tous les événements.</p>
+      <div class="actions"><button type="button" id="equipment-tls-cancel">Fermer</button><button type="button" id="equipment-tls-refresh">Actualiser</button><button class="primary" type="submit">Enregistrer la collecte</button></div></form>`;
+    const form = $("#equipment-tls-config");
+    const showMode = () => {
+      form.elements.token.required =
+        form.elements.enabled.checked &&
+        form.elements.mode.value === "api" &&
+        !config.has_token;
+      $("#tls-token-label").hidden = form.elements.mode.value !== "api";
+      $("#tls-file-label").hidden = form.elements.mode.value !== "syslog";
+      form.elements.hostname.required = form.elements.enabled.checked;
+    };
+    form.elements.enabled.onchange = showMode;
+    form.dataset.saved = String(config.enabled);
+    form.scrollIntoView({ block: "nearest" });
+    form.elements.mode.onchange = showMode;
+    showMode();
+    $("#equipment-tls-cancel").onclick = () => (container.innerHTML = "");
+    $("#equipment-tls-refresh").onclick = () => tlsConfig(row).catch(error);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        await api("save_tls_config", {
+          id: row.id,
+          revision: config.revision,
+          base: config.base,
+          generation: config.generation,
+          enabled: form.elements.enabled.checked,
+          hostname: form.elements.hostname.value.trim(),
+          timezone: form.elements.timezone.value.trim(),
+          interval: Number(form.elements.interval.value),
+          mode: form.elements.mode.value,
+          token:
+            form.elements.mode.value === "api" ? form.elements.token.value : "",
+        });
+        await tlsConfig(row);
+      } catch (err) {
+        error(err);
+      } finally {
+        button.disabled = false;
+      }
+    };
   }
   function edit(row = null) {
     const value = row || {

@@ -1,6 +1,6 @@
 # Feuille de route officielle de ClairFlux
 
-État du 31 décembre 2026 · Bêta 0.3.8 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
+État du 31 décembre 2026 · Bêta 0.3.9 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
 
 Ce document centralise les travaux connus. Les priorités indiquent un ordre de travail, sans date de livraison promise. Un test sur données synthétiques ne qualifie aucun firmware. Les changements proposés restent soumis à une revue humaine. Le logiciel n’écrit pas sur les équipements.
 
@@ -33,6 +33,7 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 ## P1 · Étendre les analyses et l’exploitation
 
 - [x] **TLS-02** Corréler les échecs BIG-IP 01260013 aux flux TCP par API ou syslog. [Limites et procédure](docs/f5-tls-events.md).
+- [x] **TLS-04** Configurer et arrêter la collecte automatique depuis la fiche BIG-IP, conserver le réglage et consulter le dernier état.
 - [ ] **TLS-03** Qualifier les formats par version TMOS sur appliance, tester les rotations sous charge et les réutilisations de ports. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7. Ajouter les alertes avant échéance.
 - [ ] **NET-02** Étendre les décisions par zones, applications, VRF, PBR et routes apprises. Identifier les ambiguïtés de ports, bindings CGNAT et traductions intercontextes. Comparer les chemins avant et après changement.
 - [ ] **HA-02** Automatiser les relevés de synchronisation et de sessions BIG-IP et SNS. Distinguer santé du cluster, synchronisation de configuration et état de session.

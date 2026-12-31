@@ -1168,6 +1168,26 @@ body:has(.expanded) {
 .equipment-list p {
   margin: 0.25rem 0;
 }
+#equipment-tls-config {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f3f8fa;
+  border-radius: 0.6rem;
+  border: 1px solid #c8d8df;
+  gap: 0.8rem;
+  overflow-wrap: anywhere;
+}
+#equipment-tls-config p,
+#equipment-tls-config h3,
+#equipment-tls-config .actions {
+  margin: 0;
+}
+#equipment-tls-config [hidden] {
+  display: none;
+}
+#equipment-tls-config .actions {
+  flex-wrap: wrap;
+}
 .equipment-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

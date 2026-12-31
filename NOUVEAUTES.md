@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 0.3.9 — Bêta du 31 décembre 2026
+
+- [Configuration des collectes TLS depuis la fiche BIG-IP](docs/f5-tls-events.md) pour les administrateurs, en API ou syslog. Démarrage avec le serveur, suivi des tentatives et désactivation depuis l’interface.
+- Jeton chiffré par équipement, effacement à la désactivation et contrôle des droits et révisions avant et après lecture. Tests sur données synthétiques.
+
 ## 0.3.8 — Bêta du 31 décembre 2026
 
 - [Collecte automatique des échecs TLS BIG-IP](docs/f5-tls-events.md) par lecture iControl REST expérimentale ou suivi d’un fichier syslog dédié. Le service fonctionne en lecture seule sur le BIG-IP.

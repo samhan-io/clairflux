@@ -2,7 +2,21 @@
 
 Dans **Cartographie → Alertes TLS**, ouvrir **Tracer ce flux**. La carte démarre au BIG-IP avec les adresses et ports vus après les traductions amont. Elle sélectionne une branche compatible avec le membre observé. La suite du parcours après l’échec est théorique. Le panneau affiche la dernière lecture réussie par fiche et les 100 derniers échecs sur cinq minutes. Le rouvrir pour actualiser. Une liste vide ne prouve pas que TLS fonctionne.
 
-## Activer le service
+## Configurer depuis la fiche équipement
+
+Avec le serveur intégré de ClairFlux ou son conteneur, la collecte démarre automatiquement. Aucun compte de service ni processus supplémentaire n’est nécessaire pour cette méthode. La démonstration publique reste en lecture seule.
+
+1. Connectez-vous comme **administrateur**, puis ouvrez **Équipements**. Enregistrez une fiche **F5 BIG-IP LTM** en transport **API**. La politique acceptée doit contenir le profil BIG-IP du même identifiant et du même Route Domain. Pour tracer le flux, déclarez aussi la VIP et les membres.
+2. Sur la fiche active, ouvrez **Collecte TLS**. Vérifiez l’origine HTTPS, renseignez le nom exact figurant dans le journal, son fuseau et l’intervalle entre deux tentatives (5 à 3 600 secondes).
+3. Choisissez **API iControl REST** et saisissez le jeton de lecture. Le certificat de gestion doit être reconnu par le serveur. Renouvelez le jeton dans la fiche avant expiration. Pour **Journal syslog dédié**, faites écrire le relais dans le fichier indiqué sur le serveur, en conservant le format LTM. En conteneur, ce chemin est interne au volume de données. Le relais doit pouvoir écrire uniquement son fichier, sans accès au reste du volume. ClairFlux ne configure pas le relais ou le BIG-IP.
+4. Cochez **Activer la collecte automatique** puis **Enregistrer la collecte**. Cliquez sur **Actualiser** pour consulter le résultat. Cette action recharge les paramètres enregistrés. Consultez ensuite **Cartographie → Alertes TLS**.
+5. Pour arrêter, décochez la case et enregistrez. La désactivation, le choix de syslog ou une modification de la fiche dans ClairFlux suppriment le jeton de la configuration active. Une requête déjà envoyée peut finir mais ses résultats sont écartés. Révoquez le jeton sur BIG-IP s’il ne doit plus servir.
+
+Les tentatives sont séquentielles. Une source lente peut retarder la suivante. Le serveur réessaie après erreur. Après un arrêt brutal, une réservation en cours peut durer cinq minutes. Un changement de version de politique, de révision ou la perte du rôle administrateur du responsable suspend les lectures. Un administrateur doit alors vérifier et enregistrer les réglages. Ne lancez pas la collecte autonome en parallèle pour la même fiche.
+
+Les réglages restent dans SQLite même avec un registre PostgreSQL. Le jeton est chiffré et lié à l’équipement et à son origine HTTPS. La clé locale se trouve dans `<base SQLite>.tls-vault/master.key`. Protégez le répertoire de données et conservez une sauvegarde séparée et protégée de la clé. Sans celle-ci, il faudra saisir les jetons à nouveau. Une sauvegarde de tout le volume peut contenir à la fois la clé et les données. Ne partagez pas ce volume.
+
+## Variante autonome en ligne de commande
 
 En mode serveur, préparer une [fiche API](equipements.md) BIG-IP LTM et un [compte local éditeur](collecte.md) dédié dont le nom commence par `svc-`. La topologie acceptée doit contenir le profil BIG-IP et la VIP TCP. Remplacer les valeurs d’exemple, notamment les deux numéros de version, le nom exact du système dans le journal et l’origine HTTPS approuvée avec son port. Synchroniser les horloges. Utiliser le fuseau des dates locales du journal, par exemple Europe/Paris si la base de fuseaux est installée, ou UTC si le journal est en UTC.
 

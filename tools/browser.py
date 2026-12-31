@@ -452,6 +452,7 @@ def check():
         args = lab.setup_lab(target)
         with closing(app.connect(target)) as db, db:
             identity.provision(db, "reader", "viewer", password=password)
+            identity.provision(db, "operator", "admin", password=password)
         with serve(app.create_app(target, "http://127.0.0.1:19864"), 19864) as url:
             page.goto(url)
             page.locator("[name=username]").fill("reader")
@@ -469,7 +470,40 @@ def check():
             assert page.locator("[name=src_port]").input_value() == "51234"
             page.locator("[name=src_port]").fill("51235")
             assert not page.locator("[name=tls_event]").input_value()
-            print("PASS journal TLS, SNAT, consultation et diagnostic serveur")
+            navigate(page, "Équipements")
+            assert not page.locator("[data-equipment-tls]").count()
+            navigate(page, "Fermer")
+            navigate(page, "Déconnexion")
+            page.locator("[name=username]").fill("operator")
+            page.locator("[name=password]").fill(password)
+            navigate(page, "Connexion")
+            navigate(page, "Cartographie")
+            navigate(page, "Équipements")
+            page.locator("[data-equipment-tls]").click()
+            form = page.locator("#equipment-tls-config")
+            form.locator("[name=mode]").select_option("syslog")
+            file_path = Path(form.locator("#tls-file-label code").inner_text())
+            assert file_path.is_absolute()
+            file_path.parent.mkdir(parents=True, exist_ok=True)
+            file_path.write_text(lab.log(lab.failure()), encoding="utf-8")
+            form.locator("[name=hostname]").fill("lb01")
+            form.locator("[name=enabled]").check()
+            navigate(page, "Enregistrer la collecte")
+            page.locator(
+                "#equipment-tls-config[data-saved=true] [name=enabled]:checked"
+            ).wait_for()
+            navigate(page, "Actualiser")
+            page.locator(
+                "#equipment-tls-config[data-saved=true] [name=enabled]:checked"
+            ).wait_for()
+            form = page.locator("#equipment-tls-config")
+            assert form.locator("[name=hostname]").input_value() == "lb01"
+            form.locator("[name=enabled]").uncheck()
+            navigate(page, "Enregistrer la collecte")
+            page.locator(
+                "#equipment-tls-config[data-saved=false] [name=enabled]:not(:checked)"
+            ).wait_for()
+            print("PASS journal TLS, SNAT et configuration de collecte depuis la fiche")
         browser.close()
         assert not errors, errors
 

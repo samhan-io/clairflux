@@ -1,6 +1,6 @@
 # Diagnostic TLS sur F5 BIG-IP LTM
 
-La bêta 0.3.8 associe les profils TLS de la VIP et les preuves horodatées du membre aux chemins TCP. [Échec côté serveur](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Échec côté client](https://samhan-io.github.io/clairflux/demo/#carte/tls-client). Ces deux démonstrations sont fictives. Les essais automatisés utilisent des réponses iControl synthétiques et un serveur TLS local.
+La bêta 0.3.9 associe les profils TLS de la VIP et les preuves horodatées du membre aux chemins TCP. [Échec côté serveur](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Échec côté client](https://samhan-io.github.io/clairflux/demo/#carte/tls-client). Ces deux démonstrations sont fictives. Les essais automatisés utilisent des réponses iControl synthétiques et un serveur TLS local.
 
 ## Identifier le côté de la négociation
 

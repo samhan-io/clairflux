@@ -1,6 +1,6 @@
 # Compatibilité par technologie
 
-ClairFlux 0.3.8 • 31 décembre 2026 • [Collecte](collecte.md) • [Laboratoire](lab.md)
+ClairFlux 0.3.9 • 31 décembre 2026 • [Collecte](collecte.md) • [Laboratoire](lab.md)
 
 Les versions indiquent les références de conception. **Aucun modèle matériel, firmware ou abonnement cloud validé en conditions réelles.** Les tests HTTPS utilisent des réponses synthétiques. [SSH FortiGate expérimental](collecte-ssh.md). Aucune découverte automatique ni écriture sur les équipements. « Manuel » signifie que l’opérateur décrit la topologie JSON. Une API de politique ne collecte pas forcément les routes.
 

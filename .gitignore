@@ -8,6 +8,7 @@ __pycache__/
 *.pem
 *.pfx
 *.db
+*.tls-vault/
 site/demo/
 site/compatibilite/
 build/
