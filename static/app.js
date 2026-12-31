@@ -128,10 +128,10 @@ const table = (cols, rows) =>
 const opts = (arr) => arr.map((x) => `<option>${esc(x)}</option>`).join("");
 const field = (name, label, value = "") =>
   `<label>${label}<input required name="${name}" value="${esc(value)}"></label>`;
-const canPropose = () => ["admin", "editor", "demo"].includes(state.role);
+const canPropose = () => state.permissions.propose;
 const canDecide = (v) =>
   state.role === "demo" ||
-  (["admin", "reviewer"].includes(state.role) && v.author !== state.user);
+  (state.permissions.decide && v.author !== state.user);
 async function refresh(i = page) {
   session = await api("session");
   if (!session.user) return loginView();
@@ -628,7 +628,7 @@ async function equipmentRegistry(search = "") {
   const catalog = Array.isArray(data.catalog)
     ? data.catalog
     : data.catalog.items || data.catalog.technologies || [];
-  const admin = session.role === "admin";
+  const admin = state.permissions.equipment_write;
   modal(
     "Équipements",
     `<p>Registre indépendant des collectes et de la topologie. Les modifications ne déclenchent aucune synchronisation.</p><div class="equipment-tools"><input type="search" id="equipment-search" placeholder="Rechercher un équipement" aria-label="Rechercher un équipement">${admin ? '<button id="equipment-add" type="button">Ajouter</button>' : ""}</div><div id="equipment-list"></div><div id="equipment-form"></div>`,
@@ -808,7 +808,7 @@ function mapping() {
   content.innerHTML = `<section id="map-shell">
 <div id="map-query">
 <form id="trace-form">
-<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label><label><input id="roundtrip" name="roundtrip" type="checkbox">Calculer le retour</label><label id="return-start" hidden>Départ retour<select id="return-device" name="return_device"><option value="">Dernier saut aller</option>${opts(devices)}</select></label></div>
+<div id="trace-context"><label>Départ<select name="device"><option value="">Automatique</option>${opts(devices)}</select></label><label><input id="multipath" name="multipath" type="checkbox">Tous les chemins</label><label><input id="roundtrip" name="roundtrip" type="checkbox">Calculer le retour</label><label>Nom TLS (SNI)<input name="tls_sni" maxlength="160" placeholder="app.exemple.fr" autocomplete="off"></label><label id="return-start" hidden>Départ retour<select id="return-device" name="return_device"><option value="">Dernier saut aller</option>${opts(devices)}</select></label></div>
 <div class="flow-band">
 <label>IP source<input name="src" required value="10.10.1.5" autocomplete="off"></label>
 <label>Port source<input name="src_port" type="number" min="1" max="65535" placeholder="Optionnel"></label>
@@ -817,7 +817,7 @@ function mapping() {
 <label>Port cible<input name="port" type="number" min="1" max="65535" required value="443"></label>
 <label>Protocole<select name="proto"><option value="tcp">TCP</option><option value="udp">UDP</option></select></label>
 <button class="primary">Tracer le chemin</button></div></form></div>
-<div id="path-options" hidden></div><div id="return-options" hidden></div><div id="map-stage"><div class="map-bar">
+<div id="path-options" hidden></div><div id="return-options" hidden></div><div id="tls-panel" hidden></div><div id="map-stage"><div class="map-bar">
 <div class="switcher"><button id="map-overview">Topologie</button><button id="map-path">Chemin</button></div>
 <div class="map-top"><span id="map-summary"></span><label id="walk-toggle"><input type="checkbox" id="walk"> Étapes internes</label><div id="map-layers"><label><input type="checkbox" data-map-type="route" checked> Routes</label><label><input type="checkbox" data-map-type="nat"> NAT et VIP</label><label><input type="checkbox" data-map-type="policy"> Politiques</label></div>
 <div id="path-tabs" class="switcher" hidden><button data-view="current" id="path-active">Active</button><button data-view="future" id="path-future">Demande</button></div></div>
@@ -911,6 +911,8 @@ function mapping() {
       ["ECMP · Allers et retours", "198.18.53.5", "198.18.54.10", "51000"],
       ["HA · Réplication fictive", "198.18.55.5", "198.18.56.10", "51000"],
       ["HA · Refus fictif", "198.18.55.6", "198.18.56.10", "51000"],
+      ["TLS · Certificat serveur expiré", "10.90.0.5", "192.0.2.200", "51234"],
+      ["TLS · Certificat VIP expiré", "10.90.0.5", "192.0.2.200", "51234"],
     ];
     $("#trace-context").insertAdjacentHTML(
       "afterbegin",
@@ -934,6 +936,11 @@ function mapping() {
       f.src.value = source;
       f.dst.value = target;
       f.src_port.value = port;
+      f.tls_sni.value = f.scenario.value.startsWith("TLS ·")
+        ? f.scenario.value.includes("VIP")
+          ? "vip.test"
+          : "backend.test"
+        : "";
       f.device.value = "";
       f.proto.value = "tcp";
       f.port.value = "443";
@@ -950,6 +957,8 @@ function mapping() {
       ["#carte/retours", "ECMP · Allers et retours"],
       ["#carte/ha", "HA · Réplication fictive"],
       ["#carte/ha-refus", "HA · Refus fictif"],
+      ["#carte/tls", "TLS · Certificat serveur expiré"],
+      ["#carte/tls-client", "TLS · Certificat VIP expiré"],
     ]).get(location.hash);
     if (sample && scenarios.some(([label]) => label === sample)) {
       f.scenario.value = sample;
@@ -957,7 +966,15 @@ function mapping() {
       $("#walk").checked = true;
     }
     if (window.preview)
-      for (const name of ["device", "src", "dst", "src_port", "proto", "port"])
+      for (const name of [
+        "device",
+        "src",
+        "dst",
+        "src_port",
+        "proto",
+        "port",
+        "tls_sni",
+      ])
         f[name].disabled = true;
   }
   $("#save-topo").onclick = () =>
@@ -994,6 +1011,16 @@ function mapping() {
         ${hop.profile.technology ? "<p>" + esc([hop.profile.label || hop.profile.technology, hop.profile.model, hop.profile.version].filter(Boolean).join(" · ")) + "</p>" : ""}
         ${hop.profile.filter === "none" ? "<p>Transit déclaré sans filtrage</p>" : ""}
         <p>Entrée · <code>${flow(hop.input)}</code></p>
+        ${
+          hop.tls
+            ? ["client", "server"]
+                .map((side) => {
+                  const t = hop.tls[side];
+                  return `<p><b>${side === "client" ? "Client → VIP" : "BIG-IP → serveur"}</b> · ${esc(t.profile)} · ${esc(t.message)} ${esc(t.cert)} ${esc(t.expires_at)} ${esc(t.alert)}</p>`;
+                })
+                .join("")
+            : ""
+        }
         <p>${isReturn ? "Retour · routage seul" : esc(walkProfile(hop))} ${esc(contextProfile(hop.profile).join(" · "))}</p>
         ${packetSteps(hop, true)
           .map(
@@ -1008,7 +1035,8 @@ function mapping() {
         </article>`;
       })
       .join("");
-    return `<h2>${esc(r.message)}</h2><p>${isReturn ? "Retour simulé sans vérification de session ni de politique · " : ""}${esc(r.status)}</p>${steps}
+    const blocked = r.hops.find((h) => h.tls?.blocked_at);
+    return `<h2>${blocked ? "Échec TLS observé sur " + esc(blocked.device) : esc(r.message)}</h2><p>${isReturn ? "Retour simulé sans vérification de session ni de politique · " : ""}${blocked ? "Routage théorique après le refus" : esc(r.status)}</p>${steps}
     <details><summary>Détails du calcul et chemins possibles</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details>`;
   };
   mountMap(formTrace, nodes, edges, renderPath);

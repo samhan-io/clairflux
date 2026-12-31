@@ -15,7 +15,19 @@ from ldap3 import NONE, Connection, Server, Tls
 from ldap3.core.exceptions import LDAPException
 
 logger = logging.getLogger(__name__)
-ROLES = ("viewer", "editor", "reviewer", "admin")
+ROLES = ("viewer", "editor", "reviewer", "inventory_manager", "admin")
+
+
+# Les droits de modification du registre ne confèrent aucun droit de décision.
+def permissions(role):
+    return {
+        "equipment_read": role in ROLES,
+        "equipment_write": role in ("inventory_manager", "admin"),
+        "propose": role in ("editor", "admin", "demo"),
+        "decide": role in ("reviewer", "admin", "demo"),
+    }
+
+
 PASSWORDS = PasswordHasher()
 DUMMY = PASSWORDS.hash(secrets.token_hex(32))
 

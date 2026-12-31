@@ -4,13 +4,13 @@ Un projet de **Thomas SAUTIER [@Samhan](https://github.com/samhan-io)**.
 
 Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4 ou IPv6 entre commutateurs L3, routeurs, pare-feu et répartiteurs et faire relire une modification avant de l’accepter dans l’inventaire. ClairFlux s’installe sur un poste ou sur un serveur de l’équipe réseau.
 
-**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Compatibilité par technologie](docs/compatibilite.md) · [Contextes réseau](docs/contextes.md) · [Laboratoires](docs/lab.md) · [Changements](docs/changements.md) · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route](FEUILLE-DE-ROUTE.md) · [Nouveautés](NOUVEAUTES.md)
+**[Essayer la démo](https://samhan-io.github.io/clairflux/demo/)** · [Compatibilité par technologie](docs/compatibilite.md) · [Contextes réseau](docs/contextes.md) · [Laboratoires](docs/lab.md) · [Changements](docs/changements.md) · [Manuel](https://samhan-io.github.io/clairflux/manuel/) · [Installer le serveur](docs/exploitation.md) · [Feuille de route officielle](ROADMAP.md) · [Nouveautés](NOUVEAUTES.md)
 
 [![Tests](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml/badge.svg)](https://github.com/samhan-io/clairflux/actions/workflows/tests.yml) [![Licence GPLv3](https://img.shields.io/badge/licence-GPLv3-007b70)](LICENSE)
 
-[Registre permanent et collecte SSH/API](docs/equipements.md) · [Session répliquée](https://samhan-io.github.io/clairflux/demo/#carte/ha) · [Refus au retour](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) · [Collecte HA](docs/collecte-ha.md) · [Laboratoire KVM](docs/lab-ha.md) · [Diagnostic TLS BIG-IP et limites](docs/bigip-tls.md)
+[TLS BIG-IP](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Stockage et rôles](docs/registre-postgresql.md) · [Registre permanent et collecte SSH/API](docs/equipements.md) · [Session répliquée](https://samhan-io.github.io/clairflux/demo/#carte/ha) · [Refus au retour](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) · [Collecte HA](docs/collecte-ha.md) · [Laboratoire KVM](docs/lab-ha.md) · [Diagnostic TLS BIG-IP et limites](docs/bigip-tls.md)
 
-> **Bêta 0.3.6.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+> **Bêta 0.3.7.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
 *English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 

@@ -1,5 +1,11 @@
 # Nouveautés
 
+## 0.3.7 — Bêta du 31 décembre 2026
+
+- Diagnostic TLS BIG-IP sur la carte, profils Client SSL et Server SSL, certificats, SNI et observations par membre. Deux exemples fictifs distinguent les échecs côté VIP et côté serveur.
+- Registre interne SQLite ou externe PostgreSQL, migration explicite des fiches et historique. Rôle de gestionnaire d’inventaire indépendant des changements de politique.
+- [Feuille de route officielle](ROADMAP.md) et correction du contrôle des chemins temporaires Windows dans le test OpenSSH.
+
 ## 0.3.6 — Bêta du 30 décembre 2026
 
 - Vue d’ensemble filtrable par site, constructeur et équipement, avec règles à examiner et historique des fiches.

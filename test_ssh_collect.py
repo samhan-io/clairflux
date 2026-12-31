@@ -109,7 +109,9 @@ class SSHCollectTests(unittest.TestCase):
             self.assertEqual(argv[-3:], ["2222", "--", "192.0.2.10"])
             self.assertIn("StrictHostKeyChecking=yes", argv)
             self.assertIn("GlobalKnownHostsFile=none", argv)
-            self.assertIn(f'UserKnownHostsFile="{self.hosts.as_posix()}"', argv)
+            self.assertIn(
+                f'UserKnownHostsFile="{self.hosts.resolve().as_posix()}"', argv
+            )
             self.assertIn("PasswordAuthentication=no", argv)
             self.assertEqual(script, b"get system status\nshow firewall policy\nexit\n")
             rows = submit.call_args.args[-1]

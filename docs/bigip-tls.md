@@ -1,6 +1,6 @@
 # Diagnostic TLS sur F5 BIG-IP LTM
 
-ClairFlux suit actuellement le flux jusqu’à la VIP, applique la translation vers le membre retenu et poursuit le routage selon la topologie. La collecte BIG-IP sait relever le pool, l’état de ses membres, certaines traductions de source et les Route Domains. Elle ne lit pas les profils TLS, les certificats ou les alertes de négociation. Un flux marqué livré au niveau réseau ne confirme donc pas la réussite de TLS. [Connecteur BIG-IP](api-bigip.md) · [Code du collecteur](../connectors/bigip.py)
+La bêta 0.3.7 associe les profils TLS de la VIP et les preuves horodatées du membre aux chemins TCP. [Échec côté serveur](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Échec côté client](https://samhan-io.github.io/clairflux/demo/#carte/tls-client). Ces deux démonstrations sont fictives. Les essais automatisés utilisent des réponses iControl synthétiques et un serveur TLS local.
 
 ## Identifier le côté de la négociation
 
@@ -22,6 +22,33 @@ Le guide F5 17.5.1 décrit `Authenticate Name` comme une vérification du **Comm
 2. Identifier tous les certificats et chaînes référencés par les profils. Consulter les métadonnées publiques, notamment la date d’expiration et l’empreinte, via `/mgmt/tm/sys/file/ssl-cert`. Un certificat d’identité configuré sur le BIG-IP et un certificat présenté par le membre constituent deux objets distincts. La collecte des clés privées, passphrases et autres secrets est inutile pour ce diagnostic. [F5, API du profil Client SSL](https://clouddocs.f5.com/api/icontrol-rest/APIRef_tm_ltm_profile_client-ssl.html) · [F5, API des certificats](https://clouddocs.f5.com/api/icontrol-rest/APIRef_tm_sys_file_ssl-cert.html)
 3. Corréler une observation horodatée de la négociation et le membre réellement sélectionné. Une observation doit préciser le côté TLS, le SNI utilisé, le certificat présenté si disponible et l’alerte constatée. Une sonde de laboratoire doit emprunter le bon domaine de routage et reproduire le nom demandé. Les résultats d’un moniteur HTTPS dépendent également de sa configuration et de la version de TMOS. [F5, correctifs des moniteurs HTTPS, BIG-IP 17.5.1.10](https://techdocs.f5.com/kb/en-us/products/big-ip_ltm/releasenotes/related/relnote-supplement-bigip-17-5-1-10.html)
 
-Le diagnostic à viser sur la carte distingue trois niveaux. **Configuration** signale un fait relevé, comme un certificat associé expiré. **Observation** situe une alerte ou une négociation réussie sur l’un des deux côtés. **Indéterminé** s’applique si le profil sélectionné, le membre, le certificat réellement présenté, le SNI ou le mode de validation nécessaire à la conclusion manque. Une décision complète doit aussi tenir compte des versions et suites TLS, de la chaîne de confiance, des horloges, de la reprise de session et des politiques dynamiques qui peuvent changer le profil. Cette fiche décrit la cible du diagnostic. La collecte et la simulation TLS ne sont pas implémentées à ce stade. [F5, options SSL, BIG-IP 17.5.1](https://techdocs.f5.com/en-us/bigip-17-5-1/big-ip-system-ssl-administration/additional-ssl-profile-configuration-options.html)
+Le diagnostic sur la carte distingue trois niveaux. **Configuration** signale un fait relevé, comme un certificat associé expiré. **Observation** situe une alerte ou une négociation réussie sur l’un des deux côtés. **Indéterminé** s’applique si le profil sélectionné, le membre, le certificat réellement présenté, le SNI ou le mode de validation nécessaire à la conclusion manque. Une décision complète doit aussi tenir compte des versions et suites TLS, de la chaîne de confiance, des horloges, de la reprise de session et des politiques dynamiques qui peuvent changer le profil. Les décisions dynamiques et les négociations réelles restent à qualifier sur BIG-IP. [F5, options SSL, BIG-IP 17.5.1](https://techdocs.f5.com/en-us/bigip-17-5-1/big-ip-system-ssl-administration/additional-ssl-profile-configuration-options.html)
 
 Documentation constructeur consultée le 30 décembre 2026.
+
+## Collecte et corrélation dans ClairFlux
+
+Utiliser une fiche API BIG-IP active et le compte de service décrit dans le [guide de collecte](collecte.md). La topologie acceptée doit contenir la VIP nommée par son chemin complet et le membre voulu. Fournir le jeton iControl par CLAIRFLUX_API_SECRET. Les versions de politique et de fiche sont distinctes.
+
+~~~sh
+python -m tls_collect --db instance.sqlite --account svc-tls --base 17 \
+  --equipment ADC-01 --revision 3 --expected-origin https://adc.lab.test:443 \
+  --virtual /Common/web --member 10.91.0.8 --member-port 8443 --sni vip.test
+~~~
+
+Le pilote lit la VIP, les affectations de profils et les collections Client SSL et Server SSL. Il recherche le profil client unique ou une correspondance exacte du SNI. En présence de plusieurs certificats possibles il ne choisit pas une identité arbitrairement. La date de fin du certificat de la VIP provient de sys/file/ssl-cert. Une échéance non dépassée ne garantit ni la confiance ni la validité du nom. Les réponses paginées et les politiques dynamiques détectées sont refusées. L’héritage incomplet, les profils conditionnels et l’identité sélectionnée pendant une négociation réelle demandent une vérification complémentaire.
+
+Le certificat présenté par le membre ne se déduit pas de l’identité locale du profil Server SSL. Deux options exclusives permettent de relever son échéance.
+
+- --member-pem membre.crt lit un seul certificat public PEM fourni par l’opérateur. Vérifier sa provenance et son association au SNI.
+- --probe-sha256 suivi de 64 caractères hexadécimaux interroge uniquement l’adresse et le port du membre explicitement désigné dans la topologie. Obtenir l’empreinte de confiance par un canal indépendant. La connexion de métadonnées utilise le SNI du profil serveur si disponible. Elle compare l’empreinte du certificat reçu, sans authentification applicative ni envoi de secrets. Ce contrôle par empreinte permet de lire un certificat expiré. Il ne valide pas la chaîne ni le nom. Le relevé provient du collecteur et ne démontre pas la décision du BIG-IP. Sans ces options, l’échéance du membre reste inconnue.
+
+Pour associer une négociation observée au flux exact, utiliser un relevé JSON normalisé avec l’heure de l’événement. Exemple fictif dans [examples/tls-observation.json](../examples/tls-observation.json).
+
+~~~sh
+python -m tls_collect --db instance.sqlite --account svc-tls --base 17 --file releve.json
+~~~
+
+Dans **Cartographie**, saisir le SNI, les adresses, le port source et le port de service. L’association utilise le tuple entrant au saut BIG-IP après les traductions amont, la VIP, le membre et la version de politique. Le rapport donne la priorité aux observations spécifiques sur les profils généraux. Une alerte associée à un échec récent est requise pour afficher un blocage. Une expiration seule reste un risque. Les observations futures ou vieilles de plus de cinq minutes ne prouvent aucun refus. Le tracé après l’échec est théorique. Le routage retour ne démontre pas qu’un paquet applicatif a effectivement circulé.
+
+Le pilote ne collecte pas automatiquement les journaux de négociation. La liaison au flux dépend de la qualité des observations fournies, notamment en cas de réutilisation rapide des ports. Les rapports ne couvrent pas les certificats clients mTLS. [Tests du pilote et de la corrélation](../test_bigip_tls.py) · [Test TLS local](../test_https.py).

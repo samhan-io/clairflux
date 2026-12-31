@@ -1,10 +1,10 @@
 # Registre permanent des équipements
 
-Sur une [instance serveur](exploitation.md), ouvrir **Vue d’ensemble → Équipements inscrits** ou **Cartographie → Équipements**. Cette fonction est absente de la démonstration publique. Il faut conserver le fichier SQLite et son volume de données lors des mises à jour. Inclure les adresses de gestion et l’historique dans le périmètre de protection des sauvegardes.
+Sur une [instance serveur](exploitation.md), ouvrir **Vue d’ensemble → Équipements inscrits** ou **Cartographie → Équipements**. Cette fonction est absente de la démonstration publique. Conserver le fichier SQLite et son volume de données lors des mises à jour, y compris si le [registre est externalisé sur PostgreSQL](registre-postgresql.md). Inclure les adresses de gestion et l’historique dans le périmètre de protection des sauvegardes.
 
 ## Enregistrer et retrouver un appareil
 
-1. Un administrateur choisit **Ajouter**. Donner un identifiant stable identique à celui de la topologie, une technologie, une adresse IPv4, IPv6 ou DNS sans port, puis sélectionner **API** ou **SSH**. Le port reste modifiable. Inscrire séparément les contextes logiques qui partagent une adresse de gestion.
+1. Un administrateur ou un gestionnaire d’inventaire choisit **Ajouter**. Donner un identifiant stable identique à celui de la topologie, une technologie, une adresse IPv4, IPv6 ou DNS sans port, puis sélectionner **API** ou **SSH**. Le port reste modifiable. Inscrire séparément les contextes logiques qui partagent une adresse de gestion.
 2. Préciser le modèle, la version, le site et le contexte connus. Aucun secret ne doit figurer dans ces champs. Les informations d’authentification restent sur le poste de collecte. Le contexte sert de VDOM pour FortiGate, de VSYS pour la politique PAN-OS et d’identifiant numérique de Route Domain pour BIG-IP.
 3. Enregistrer. Les utilisateurs authentifiés peuvent consulter les fiches et leur historique. Chaque révision conserve ses valeurs, la date UTC et le compte responsable. Une modification concurrente impose de recharger la fiche. **Archiver** retire l’appareil des collectes par registre. **Restaurer** le rend à nouveau disponible avec une nouvelle révision.
 4. Dans **Proposer une topologie**, préremplir la fiche depuis le registre. Compléter le châssis, le contexte et les liens avant la revue. L’inventaire de gestion, les versions de politique et les observations de session sont distincts. Un import remplaçant la topologie laisse le registre intact. Archiver une fiche ne supprime aucune règle.

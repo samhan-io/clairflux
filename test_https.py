@@ -120,6 +120,25 @@ class HttpsTests(unittest.TestCase):
         Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.addClassCleanup(cls.server.shutdown)
 
+    def test_member_certificate(self):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes
+
+        import tls_collect
+
+        expected = x509.load_pem_x509_certificate(self.ca.read_bytes())
+        pin = expected.fingerprint(hashes.SHA256()).hex()
+        self.assertEqual(
+            tls_collect.member_certificate(
+                "127.0.0.1", self.server.server_port, "lab.test", pin
+            ),
+            expected,
+        )
+        with self.assertRaises(ValueError):
+            tls_collect.member_certificate(
+                "127.0.0.1", self.server.server_port, "lab.test", "0" * 64
+            )
+
     def test_tls(self):
         with self.assertRaises(ssl.SSLCertVerificationError):
             connectors.Client(self.origin, "lab", "test").request("GET", "/redirect")

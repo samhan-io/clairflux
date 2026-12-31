@@ -71,6 +71,13 @@ def snapshot():
                 ("ECMP · Allers et retours", "198.18.53.5", "198.18.54.10", "51000"),
                 ("HA · Réplication fictive", "198.18.55.5", "198.18.56.10", "51000"),
                 ("HA · Refus fictif", "198.18.55.6", "198.18.56.10", "51000"),
+                (
+                    "TLS · Certificat serveur expiré",
+                    "10.90.0.5",
+                    "192.0.2.200",
+                    "51234",
+                ),
+                ("TLS · Certificat VIP expiré", "10.90.0.5", "192.0.2.200", "51234"),
             ]
         )
         alternatives = {}
@@ -85,6 +92,8 @@ def snapshot():
                 "proto": "tcp",
                 "port": "443",
             }
+            if label.startswith("TLS ·"):
+                query["tls_sni"] = "vip.test" if "VIP" in label else "backend.test"
             samples[label] = api(db, "trace", query, **viewer)
             alternatives[label] = api(
                 db, "trace", {**query, "multipath": True}, **viewer

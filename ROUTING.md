@@ -4,7 +4,7 @@ ClairFlux utilise une topologie JSON déclarée pour suivre un flux à travers p
 
 ## Carte interactive
 
-[Essayer les dix-neuf scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les scénarios suivants présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate, le [routage entre contextes](docs/contextes.md) puis [plusieurs chemins IPv6](docs/multipath.md).
+[Essayer les vingt et un scénarios](https://samhan-io.github.io/clairflux/demo/#carte). Le premier présente les deux traductions à Paris et Nantes. Le septième montre le refus HTTPS à Lyon par la règle n° 38 (LYS-010). Les scénarios suivants présentent Central NAT et un transit LAN vers DMZ sur le même FortiGate, le [routage entre contextes](docs/contextes.md) puis [plusieurs chemins IPv6](docs/multipath.md).
 
 - **Chemin** suit chaque passage, même en cas de boucle. Les flèches indiquent la progression calculée. Les encadrés affichent la règle, les traductions et la route. Le rouge signale un refus et l’orange une incertitude ou un arrêt du calcul. Le segment pointillé ne confirme aucune connectivité.
 - **Topologie** replace le chemin dans l’inventaire actif. Les couches NAT et VIP et Politiques révèlent des liens supplémentaires. Une route propre à une demande ne figure que dans sa vue Chemin tant qu’elle reste en attente.

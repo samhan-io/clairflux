@@ -3,6 +3,7 @@ services:
     build: .
     environment:
       CLAIRFLUX_ORIGIN: "${CLAIRFLUX_ORIGIN:?Set CLAIRFLUX_ORIGIN to your public HTTPS origin}"
+      CLAIRFLUX_EQUIPMENT_DSN:
       LDAP_HOST: "${LDAP_HOST:-}"
       LDAP_IDENTITY: "${LDAP_IDENTITY:-}"
       LDAP_CA: "${LDAP_CA:-}"

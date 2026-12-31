@@ -247,7 +247,8 @@ function drawTrace(
     const divergent = isReturn && h && i === divergence;
     const session =
       h && stateful?.checks?.find((item) => item.device === h.device);
-    const refused = session?.status === "blocked";
+    const tls = h?.tls;
+    const refused = session?.status === "blocked" || Boolean(tls?.blocked_at);
     const color = refused
       ? "#ff857c"
       : stop
@@ -266,25 +267,29 @@ function drawTrace(
         ? "Source"
         : "Destination";
 
-    const badge = refused
-      ? "Refus journalisé"
-      : divergent
-        ? "Divergence"
-        : stop
-          ? reason
-          : pending
-            ? "Non confirmée"
-            : h
-              ? isReturn
-                ? "Routage retour"
-                : h.policy
-                  ? "Autorisé"
-                  : "Transit"
-              : source
-                ? "Départ"
-                : isReturn
-                  ? "Route vers réseau"
-                  : "Réseau atteint";
+    const badge = tls?.blocked_at
+      ? tls.blocked_at === "client"
+        ? "Échec TLS · VIP"
+        : "Échec TLS · serveur"
+      : refused
+        ? "Refus journalisé"
+        : divergent
+          ? "Divergence"
+          : stop
+            ? reason
+            : pending
+              ? "Non confirmée"
+              : h
+                ? isReturn
+                  ? "Routage retour"
+                  : h.policy
+                    ? "Autorisé"
+                    : "Transit"
+                : source
+                  ? "Départ"
+                  : isReturn
+                    ? "Route vers réseau"
+                    : "Réseau atteint";
 
     const half = h ? 105 : 80;
 
@@ -444,6 +449,24 @@ function drawTrace(
         if (check.kind === "replicated") line("Répliquée depuis " + check.peer);
         line(check.message);
         if (check.ref) line(check.ref);
+      }
+      if (tls) {
+        for (const [side, label] of [
+          ["client", "Déchiffrement"],
+          ["server", "Rechiffrement"],
+        ]) {
+          const leg = tls[side];
+          section(label);
+          line(
+            leg.status === "skipped"
+              ? leg.message
+              : leg.enabled === true
+                ? leg.profile || "Profil indéterminé"
+                : "Non établi",
+          );
+          if (leg.expired) line("Certificat expiré", true);
+          if (leg.status === "blocked") line(leg.alert, true);
+        }
       }
       if (walk && !isReturn) line(walkProfile(h));
       for (const row of packetSteps(h, walk)) {

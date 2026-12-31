@@ -1,0 +1,32 @@
+{
+  "device": "ADC-01",
+  "virtual": "/Common/web",
+  "vip": "192.0.2.200",
+  "port": 443,
+  "member": "10.91.0.8",
+  "member_port": 8443,
+  "sni": "backend.test",
+  "src": "10.90.0.5",
+  "src_port": 51234,
+  "observed_at": "2026-12-31T10:00:00+00:00",
+  "client": {
+    "enabled": true,
+    "profile": "/Common/web-client",
+    "sni": "backend.test",
+    "cert": "backend.test.crt",
+    "expires_at": "2027-02-14T10:00:00+00:00",
+    "validation": "strict",
+    "handshake": "success",
+    "alert": ""
+  },
+  "server": {
+    "enabled": true,
+    "profile": "/Common/web-server",
+    "sni": "app.internal.test",
+    "cert": "app.internal.test.crt",
+    "expires_at": "2026-12-28T10:00:00+00:00",
+    "validation": "strict",
+    "handshake": "failed",
+    "alert": "certificate_expired"
+  }
+}

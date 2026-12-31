@@ -23,12 +23,14 @@ import demo_ha
 import engine
 import equipment
 import equipment_drivers
+import equipment_pg
 import identity
 import inventory
 import return_path
 import routing
 import session_collect
 import stateful
+import tls_diagnostic
 import vendors
 
 logger = logging.getLogger(__name__)
@@ -179,12 +181,12 @@ def api(db, route, data, user="demo", role="demo", cache=None):
     """Appliquer une opération locale dans la transaction ouverte par le serveur."""
     if route in ("equipment", "equipment_history", "save_equipment"):
         if (
-            role not in identity.ROLES
+            not identity.permissions(role)["equipment_read"]
             or not db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
         ):
             raise PermissionError
         if route == "save_equipment":
-            if role != "admin":
+            if not identity.permissions(role)["equipment_write"]:
                 raise PermissionError
             return equipment.save(db, data, user)
         if route == "equipment_history":
@@ -194,9 +196,9 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             "catalog": list(routing.TARGETS.values()),
             "drivers": equipment_drivers.transports(),
         }
-    if route == "propose" and role not in ("demo", "editor", "admin"):
+    if route == "propose" and not identity.permissions(role)["propose"]:
         raise PermissionError
-    if route == "decide" and role not in ("demo", "reviewer", "admin"):
+    if route == "decide" and not identity.permissions(role)["decide"]:
         raise PermissionError
     if cache and route in ("simulate", "trace", "state"):
         current, rules, compiled, summary = cache.snapshot(db, route)
@@ -240,6 +242,16 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             device=data.get("device"),
             **{k: data[k] for k in ("src", "dst", "proto", "port")},
         )
+        if not data.get("candidate") and data.get("proto") == "tcp":
+            sample = db.execute("SELECT mode FROM instance").fetchone()[0] == "demo"
+            if not sample or current == 1:
+                tls_diagnostic.attach(
+                    db,
+                    current,
+                    result["paths"] if multipath else [result],
+                    data.get("tls_sni", ""),
+                    sample=sample,
+                )
         # Chaque branche utilise son propre flux traduit et la même version
         # compilée que l’aller. Aucun état de session n'est partagé.
         if roundtrip:
@@ -293,14 +305,7 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             role in identity.ROLES
             and db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
         ):
-            registry = [
-                dict(row)
-                for row in db.execute(
-                    """SELECT e.id,e.site,e.technology,e.revision,e.archived,h.changed_at,h.changed_by
-                   FROM equipment e LEFT JOIN equipment_history h
-                   ON h.device=e.id AND h.revision=e.revision ORDER BY h.changed_at DESC"""
-                )
-            ]
+            registry = equipment.summary(db)
         versions = [dict(row) for row in history]
         evidence = compliance.evidence(report, topology, registry, versions)
         return {
@@ -322,6 +327,7 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             },
             "user": user,
             "role": role,
+            "permissions": identity.permissions(role),
             "rules": rules,
             "demo": bool(demo),
             "current": current,
@@ -595,6 +601,8 @@ def create_app(filename, origin, demo=False):
                     )
                     return response
                 return api(db, route, data, *who, cache=active)
+        except equipment_pg.EquipmentUnavailable:
+            return {"error": "Registre PostgreSQL indisponible."}, 503
         except PermissionError:
             return {"error": "Droits insuffisants ou demande personnelle."}, 403
         except (

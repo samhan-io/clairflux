@@ -242,6 +242,15 @@ def explore(page):
     page.locator("#map-canvas[data-status=delivered]").wait_for()
     assert page.locator("#return-options").is_hidden()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for index, side in ((19, "server"), (20, "client")):
+        page.locator("select[name=scenario]").select_option(index=index)
+        navigate(page, "Tracer le chemin")
+        panel = page.locator(f'[data-tls-side="{side}"][data-verdict="blocked"]')
+        panel.wait_for()
+        assert "Expiré le" in panel.inner_text()
+        assert "Échec TLS" in page.locator("#map-summary").inner_text()
+        assert page.locator("#map-view [stroke-dasharray]").count()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     navigate(page, "Conformité")
     assert "CM-8" in page.locator("#control-review").inner_text()
     with page.expect_download() as download:
@@ -340,12 +349,12 @@ def check():
         server = app.create_app(Path(tmp) / "server.sqlite", "http://127.0.0.1:19863")
         password = secrets.token_urlsafe(24)
         with closing(app.connect(Path(tmp) / "server.sqlite")) as db, db:
-            for role in ("admin", "editor", "reviewer", "viewer"):
+            for role in ("admin", "inventory_manager", "editor", "reviewer", "viewer"):
                 identity.provision(db, role, role, password=password)
         with serve(server, 19863) as url:
             page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url)
-            for role in ("admin", "editor", "reviewer", "viewer"):
+            for role in ("admin", "inventory_manager", "editor", "reviewer", "viewer"):
                 page.locator("[name=username]").fill(role)
                 page.locator("[name=password]").fill(password)
                 navigate(page, "Connexion")
@@ -387,6 +396,13 @@ def check():
                     page.locator("#equipment-prefill").select_option(index=1)
                     assert page.locator("#asset").input_value() == "LAB"
                     navigate(page, "Fermer")
+                elif role == "inventory_manager":
+                    page.locator("#registry-open").click()
+                    page.locator("#equipment-add").wait_for()
+                    navigate(page, "Fermer")
+                    assert not page.locator("#import").is_visible()
+                    navigate(page, "Cartographie")
+                    assert not page.locator("#edit-topology").count()
                 elif role == "editor":
                     navigate(page, "Importer")
                     page.locator("[name=kind]").select_option("fortigate")

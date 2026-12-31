@@ -82,7 +82,11 @@ function mountMap(form, nodes, edges, renderPath) {
     pose.y = y - ((y - pose.y) * pose.k) / prev;
     apply();
   }
+  const message = (r) =>
+    r.hops.find((h) => h.tls?.blocked_at)?.tls.message || r.message;
   function status(r) {
+    if (r.hops?.some((h) => h.tls?.blocked_at)) return "Échec TLS observé";
+    if (r.hops?.some((h) => h.tls?.status === "risk")) return "Risque TLS";
     const known = {
       loop: "Boucle",
       no_route: "Route absente",
@@ -183,6 +187,35 @@ function mountMap(form, nodes, edges, renderPath) {
     }
     const r = active(),
       network = !r;
+    const tlsPanel = $("#tls-panel");
+    const tlsHops = (r?.hops || []).filter((h) => h.tls);
+    tlsPanel.hidden = !tlsHops.length;
+    tlsPanel.innerHTML = tlsHops
+      .map((h) => {
+        const t = h.tls;
+        const segment = (key, title, operation) => {
+          const s = t[key];
+          const mode =
+            s.status === "skipped"
+              ? "Étape ignorée"
+              : s.enabled === true
+                ? operation + " configuré"
+                : s.enabled === false
+                  ? "Sans profil TLS"
+                  : "Profil indéterminé";
+          const when = s.expires_at
+            ? (s.expired ? "Expiré le " : "Échéance · ") +
+              s.expires_at.slice(0, 10)
+            : "Échéance inconnue";
+          return `<article data-tls-side="${key}" data-verdict="${s.status}"><b>${esc(title)}</b> · ${mode}
+        <p>${esc(s.profile || "Profil inconnu")} · SNI ${esc(s.sni || "non renseigné")}</p>
+        <p>${esc(s.cert || "Certificat non relevé")} · <b>${esc(when)}</b></p>
+        <p>${esc(s.message)} ${esc(s.alert || "")}</p>
+        ${key === "server" ? "Contrôle d’expiration · " + { strict: "rejet configuré", ignore: "ignoré", unknown: "inconnu" }[s.validation] : ""}</article>`;
+        };
+        return `<div class="tls-head"><b>${esc(h.device)} · ${esc(t.virtual)}</b> · ${t.source === "demo" ? "Scénario fictif" : "Relevé"} · ${esc(t.observed_at)} · ${esc(t.message)}</div><div class="tls-legs">${segment("client", "Client → VIP", "Déchiffrement")}${segment("server", "BIG-IP → " + t.member + " · " + t.member_port, "Rechiffrement")}</div>`;
+      })
+      .join("");
     const options = $("#path-options");
     const resultSet = model?.sets?.[network ? model.lastView : view];
     options.hidden = !resultSet;
@@ -223,7 +256,7 @@ function mountMap(form, nodes, edges, renderPath) {
             returns && path.status === "delivered"
               ? `<small>${returns.paths.length} retour${returns.paths.length > 1 ? "s" : ""} · ${asymmetric} asymétrique${asymmetric > 1 ? "s" : ""}${returns.truncated ? " · limite atteinte" : !returns.complete ? " · incomplet" : ""}</small>`
               : "";
-          return `<button type="button" data-branch="${i}" data-outcome="${esc(path.status)}" aria-pressed="${i === selected}"><b>${i + 1} · ${status(path)}</b> ${esc(labels.join(" → "))}${summary}</button>`;
+          return `<button type="button" data-branch="${i}" data-outcome="${path.hops.some((h) => h.tls?.blocked_at) ? "denied" : esc(path.status)}" aria-pressed="${i === selected}"><b>${i + 1} · ${status(path)}</b> ${esc(labels.join(" → "))}${summary}</button>`;
         })
         .join("")}</div>`;
       for (const button of options.querySelectorAll("[data-branch]"))
@@ -331,7 +364,11 @@ function mountMap(form, nodes, edges, renderPath) {
           edge.dataset.returnVerdict = outcomes.get(routeKey);
       }
     } else if (!network) model.lastView = view;
-    canvas.dataset.status = network ? "overview" : r.status;
+    canvas.dataset.status = network
+      ? "overview"
+      : tlsHops.some((h) => h.tls.blocked_at)
+        ? "tls_blocked"
+        : r.status;
     $("#map-layers").hidden = !network;
     $("#walk-toggle").hidden = network;
     $("#map-path").disabled = !model;
@@ -342,9 +379,12 @@ function mountMap(form, nodes, edges, renderPath) {
       model?.direction === "return" && analysis?.stateful?.status === "blocked";
     $("#map-summary").dataset.tone = network
       ? "all"
-      : blockedReturn || r.status === "denied"
+      : blockedReturn ||
+          tlsHops.some((h) => h.tls.blocked_at) ||
+          r.status === "denied"
         ? "stop"
-        : r.status === "delivered"
+        : r.status === "delivered" &&
+            !tlsHops.some((h) => h.tls.status === "risk")
           ? "ok"
           : "warn";
     set(
@@ -374,7 +414,7 @@ function mountMap(form, nodes, edges, renderPath) {
               : "Trajet surligné") +
           " · sélectionnez un nœud pour isoler ses liens."
         : "Sélectionnez un nœud pour isoler ses liens."
-      : r.message;
+      : message(r);
     if (!devices.length)
       info.textContent =
         "Aucun équipement disponible. Importez une politique ou proposez une topologie.";
@@ -412,7 +452,7 @@ function mountMap(form, nodes, edges, renderPath) {
         : "Sélectionnez un nœud pour isoler ses liens.";
       return;
     }
-    info.textContent = r.message;
+    info.textContent = message(r);
     if (!el) return;
     const i = +el.dataset.pathIndex,
       h = r.hops[i];
@@ -424,7 +464,7 @@ function mountMap(form, nodes, edges, renderPath) {
               ? "Destination retour · " + r.flow.dst
               : "Cible demandée · " + model.query.dst) +
             " · " +
-            r.message;
+            message(r);
       return;
     }
     panel.innerHTML =

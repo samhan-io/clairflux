@@ -2,8 +2,7 @@
 """Registre SQLite des équipements, indépendant des versions de politique.
 
 L'identifiant logique reste stable même si l'adresse de gestion change.
-Plusieurs contextes peuvent partager une adresse. Aucune connexion réseau
-n'est ouverte par ce module et aucune donnée d'authentification n'est requise.
+Plusieurs contextes peuvent partager une adresse. La liaison PostgreSQL est contrôlée avant chaque accès.
 """
 
 import json
@@ -13,6 +12,7 @@ from ipaddress import ip_address
 from unicodedata import normalize
 
 import engine
+import equipment_pg
 import identity
 import routing
 
@@ -81,8 +81,49 @@ def init(db):
         BEFORE DELETE ON equipment_history
         BEGIN SELECT RAISE(ABORT, 'Révision immuable'); END""")
 
+    with _transaction(db):
+        equipment_pg.bind(db)
+
+
+def fold(name):
+    return normalize("NFC", name.casefold())
+
 
 def history(db, device_id):
+    if equipment_pg.external(db):
+        return equipment_pg.latest(db, engine._label(device_id, "id"))
+    return local_history(db, device_id)
+
+
+def summary(db):
+    """Vue minimale du parc destinée au tableau de bord."""
+    if equipment_pg.external(db):
+        rows = equipment_pg.latest(db)
+    else:
+        cursor = db.execute("""SELECT e.id,e.site,e.technology,e.revision,e.archived,h.changed_at,h.changed_by
+            FROM equipment e LEFT JOIN equipment_history h ON h.device=e.id AND h.revision=e.revision""")
+        rows = [
+            dict(zip([c[0] for c in cursor.description], row, strict=True))
+            for row in cursor
+        ]
+    return [
+        {
+            k: r[k]
+            for k in (
+                "id",
+                "site",
+                "technology",
+                "revision",
+                "archived",
+                "changed_at",
+                "changed_by",
+            )
+        }
+        for r in sorted(rows, key=lambda x: x["changed_at"] or "", reverse=True)
+    ]
+
+
+def local_history(db, device_id):
     """Les révisions incluent les changements antérieurs à un archivage."""
     device_id = engine._label(device_id, "id")
     rows = db.execute(
@@ -97,6 +138,12 @@ def history(db, device_id):
 
 
 def list_all(db):
+    if equipment_pg.external(db):
+        return [{k: r[k] for k in _FIELDS} for r in equipment_pg.latest(db)]
+    return local_list(db)
+
+
+def local_list(db):
     """Inclure les fiches archivées pour permettre leur restauration."""
     rows = db.execute("""SELECT id,technology,transport,host,port,model,release,
         site,context,archived,revision FROM equipment ORDER BY key_folded""")
@@ -193,8 +240,10 @@ def save(db, data, user):
     """Enregistrer une révision et son événement dans la même transaction."""
     item = _validate(data)
     # La collation SQLite NOCASE ne couvre pas les identifiants accentués.
-    key = normalize("NFC", item["id"].casefold())
+    key = fold(item["id"])
     with _transaction(db):
+        if equipment_pg.external(db):
+            return equipment_pg.append(db, item, user, key)
         existing = db.execute(
             "SELECT id,revision,archived FROM equipment WHERE key_folded=?", (key,)
         ).fetchone()

@@ -1019,6 +1019,42 @@ body:has(.expanded) {
   stroke-opacity: 1;
   stroke-dasharray: 5 4;
 }
+#tls-panel {
+  padding: 12px 20px;
+  color: #25445a;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.tls-legs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.tls-legs article {
+  border-left: 4px solid #728fa1;
+  background: #f1f6fa;
+  padding: 10px 14px;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.tls-legs article[data-verdict="observed"] {
+  background: #e5f8f3;
+  border-color: #028677;
+}
+.tls-legs article[data-verdict="blocked"] {
+  background: #fff0ee;
+  border-color: #bd3436;
+  color: #982128;
+}
+.tls-legs article[data-verdict="risk"] {
+  background: #fff7e6;
+  border-color: #d28313;
+}
+.tls-legs p {
+  margin: 3px 0;
+}
 .scope-bar {
   display: flex;
   align-items: end;
