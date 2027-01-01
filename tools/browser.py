@@ -566,7 +566,9 @@ def check():
             page.locator("[name=src_port]").fill("51235")
             assert not page.locator("[name=tls_event]").input_value()
             navigate(page, "Équipements")
-            assert not page.locator("[data-equipment-tls]").count()
+            assert not page.locator(
+                "[data-equipment-tls], [data-device-test], [data-device-collect]"
+            ).count()
             navigate(page, "Fermer")
             navigate(page, "Déconnexion")
             page.locator("[name=username]").fill("operator")
@@ -574,6 +576,24 @@ def check():
             navigate(page, "Connexion")
             navigate(page, "Cartographie")
             navigate(page, "Équipements")
+            page.locator("[data-device-test]").click()
+            action = page.locator("#equipment-device-action")
+            action.locator("[name=secret]").fill("fake-key")
+            with patch("connectors.Client.request", return_value=b'{"items":[]}'):
+                action.locator('[type="submit"]').click()
+                action.locator('[data-status="success"]').wait_for()
+            assert not action.locator("[name=secret]").input_value()
+            page.locator("[data-device-collect]").click()
+            action.locator("[name=secret]").fill("fake-key")
+            action.locator("[name=virtuals]").fill("/Common/web")
+            with patch(
+                "connectors.Client.request",
+                side_effect=ValueError("Réponse HTTPS non acceptée (403)."),
+            ):
+                action.locator('[type="submit"]').click()
+                action.locator('[data-status="error"]').wait_for()
+            assert "HTTP 403" in action.inner_text()
+            assert "fake-key" not in action.inner_text()
             page.locator("[data-equipment-tls]").click()
             form = page.locator("#equipment-tls-config")
             form.locator("[name=mode]").select_option("syslog")
@@ -594,6 +614,12 @@ def check():
             ).wait_for()
             form = page.locator("#equipment-tls-config")
             assert form.locator("[name=hostname]").input_value() == "lb01"
+            page.locator("#equipment-tls-test").click()
+            page.locator("#equipment-tls-result [data-status=success]").wait_for()
+            page.locator("#equipment-tls-now").click()
+            page.locator("#equipment-tls-result").get_by_text(
+                "Événements ajoutés", exact=False
+            ).wait_for()
             form.locator("[name=enabled]").uncheck()
             navigate(page, "Enregistrer la collecte")
             page.locator(

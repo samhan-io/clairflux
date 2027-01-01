@@ -689,6 +689,12 @@ async function equipmentRegistry(search = "") {
     if (page === 0) dashboard();
   }
   let items = data.items;
+  const supported = new Set([
+    "f5-bigip-ltm",
+    "fortinet-fortigate",
+    "palo-alto-panos",
+    "stormshield-sns",
+  ]);
   function show() {
     const q = $("#equipment-search").value.trim().toLowerCase();
     const rows = items.filter((item) =>
@@ -698,8 +704,14 @@ async function equipmentRegistry(search = "") {
     );
 
     $("#equipment-list").innerHTML = rows.length
-      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${state.role === "admin" && item.technology === "f5-bigip-ltm" && item.transport === "api" && !item.archived ? `<button type="button" data-equipment-tls="${i}">Collecte TLS</button>` : ""} ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
+      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${state.role === "admin" && item.technology === "f5-bigip-ltm" && item.transport === "api" && !item.archived ? `<button type="button" data-equipment-tls="${i}">Collecte TLS</button>` : ""} ${state.role === "admin" && item.transport === "api" && !item.archived && supported.has(item.technology) ? `<button type="button" data-device-test="${i}">Tester la connexion</button> <button type="button" data-device-collect="${i}">Collecter maintenant</button>` : ""} ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
       : "<p>Aucun équipement trouvé.</p>";
+    for (const b of box.querySelectorAll("[data-device-test]"))
+      b.onclick = () =>
+        deviceAction(rows[+b.dataset.deviceTest], "device_test");
+    for (const b of box.querySelectorAll("[data-device-collect]"))
+      b.onclick = () =>
+        deviceAction(rows[+b.dataset.deviceCollect], "device_collect");
     for (const b of box.querySelectorAll("[data-equipment-tls]"))
       b.onclick = () => tlsConfig(rows[+b.dataset.equipmentTls]).catch(error);
     for (const b of box.querySelectorAll("[data-equipment-edit]"))
@@ -781,6 +793,113 @@ async function equipmentRegistry(search = "") {
         }
       };
   }
+  function showDiagnostic(container, result) {
+    const details = Array.isArray(result.details) ? result.details : [];
+    const step=({network:"Réseau",dns:"DNS",tls:"TLS",http:"HTTP",validation:"Validation",internal:"Serveur",api:"API"})[result.stage] || result.stage;
+    container.innerHTML = `<article class="device-diagnostic" data-status="${result.ok ? "success" : "error"}"><strong>${result.ok ? "Opération réussie" : "Opération impossible"}</strong>${result.stage ? `<p>Étape · ${esc(step)}</p>` : ""}<p>${esc(result.message || "Aucun détail communiqué.")}</p>${result.hint ? `<p>${esc(result.hint)}</p>` : ""}${details.map((detail) => `<p>${esc(detail)}</p>`).join("")}</article>`;
+  }
+  function deviceAction(row, action) {
+    const container = $("#equipment-form");
+    const options =
+      action === "device_test"
+        ? {}
+        : row.technology === "f5-bigip-ltm"
+          ? row.context
+            ? {
+                chassis: state.topology.profiles[row.id]?.chassis || row.id,
+                route_domain: Number(row.context),
+                domains: { [row.context]: row.id },
+              }
+            : {}
+          : row.technology === "fortinet-fortigate"
+            ? { vdom: row.context || "root" }
+            : row.technology === "palo-alto-panos"
+              ? { vsys: row.context || "vsys1" }
+              : {};
+    const guidance =
+      row.technology === "f5-bigip-ltm"
+        ? "Un chemin complet par ligne. Le transit seul nécessite des Route Domains définis dans les options avancées."
+        : row.technology === "fortinet-fortigate"
+          ? "Le VDOM doit correspondre au contexte de la fiche."
+          : row.technology === "palo-alto-panos"
+            ? "Le VSYS doit correspondre au contexte de la fiche."
+            : "Ajoutez les correspondances réseaux et services si votre configuration SNS le nécessite.";
+    const origin =
+      "https://" +
+      (row.host.includes(":") ? "[" + row.host + "]" : row.host) +
+      ":" +
+      row.port;
+    const title =
+      action === "device_test" ? "Tester la connexion" : "Collecter maintenant";
+    container.innerHTML = `<form id="equipment-device-action"><h3>${title} · ${esc(row.id)}</h3><p>Origine · <code>${esc(origin)}</code> · Révision ${esc(row.revision)} · Politique ${esc(state.current)}</p><p>${action === "device_collect" ? "La collecte prépare une proposition soumise au processus de validation." : "Le test vérifie l’accès sans modifier la politique."}</p><div class="equipment-fields">${row.technology === "stormshield-sns" ? '<label>Utilisateur<input name="username" required maxlength="128" autocomplete="username"></label>' : '<input type="hidden" name="username" value="">'}<label>${row.technology === "stormshield-sns" ? "Mot de passe" : "Jeton API"}<input name="secret" type="password" required maxlength="4096" autocomplete="new-password"></label></div>${action === "device_collect" && row.technology === "f5-bigip-ltm" ? '<label>Serveurs virtuels<textarea name="virtuals" rows="3" placeholder="/Common/web"></textarea></label>' : ""}<details ${action === "device_test" ? "hidden" : ""}><summary>Options avancées</summary><label>Paramètres JSON<textarea name="options" rows="5" spellcheck="false"></textarea></label></details>${action === "device_collect" ? `<p>${esc(guidance)}</p>` : ""}<p>Le secret est utilisé pour cette opération.</p><div id="equipment-device-result" aria-live="polite"></div><div class="actions"><button type="button" id="equipment-device-cancel">Fermer</button><button type="submit" class="primary">${title}</button></div></form>`;
+    const form = $("#equipment-device-action");
+    form.elements.options.value = JSON.stringify(options, null, 2);
+    if (form.elements.virtuals)
+      form.elements.virtuals.value = (state.topology.virtuals || [])
+        .filter((v) => v.device === row.id && v.id.startsWith("/"))
+        .map((v) => v.id)
+        .join("\n");
+    const resultBox = form.querySelector("#equipment-device-result");
+    $("#equipment-device-cancel").onclick = () => (container.innerHTML = "");
+    form.scrollIntoView({ block: "nearest" });
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      let parsed;
+      try {
+        parsed = JSON.parse(form.elements.options.value);
+        if (!parsed || Array.isArray(parsed) || typeof parsed !== "object")
+          throw Error();
+      } catch {
+        showDiagnostic(resultBox, {
+          ok: false,
+          message: "Les options doivent former un objet JSON valide.",
+        });
+        return;
+      }
+      if (form.elements.virtuals)
+        parsed.virtuals = form.elements.virtuals.value
+          .split("\n")
+          .map((v) => v.trim())
+          .filter(Boolean);
+      resultBox.textContent = "Lecture en cours…";
+      const button = form.querySelector('[type="submit"]');
+      const secret = form.elements.secret.value;
+      const sanitize = (text) =>
+        String(text || "")
+          .split(secret)
+          .join("[masqué]");
+      button.disabled = true;
+      try {
+        const result = await api(action, {
+          id: row.id,
+          revision: row.revision,
+          base: state.current,
+          origin,
+          username: form.elements.username.value,
+          secret: form.elements.secret.value,
+          options: parsed,
+        });
+        if (!form.isConnected) return;
+        showDiagnostic(resultBox, {
+          ...result,
+          stage: sanitize(result.stage),
+          message: sanitize(result.message),
+          hint: sanitize(result.hint),
+          details: (Array.isArray(result.details) ? result.details : []).map(
+            sanitize,
+          ),
+        });
+      } catch (e) {
+        showDiagnostic(resultBox, {
+          ok: false,
+          message: sanitize(e.message),
+        });
+      } finally {
+        form.elements.secret.value = "";
+        button.disabled = false;
+      }
+    };
+  }
   async function tlsConfig(row) {
     const config = await api("tls_config", { id: row.id });
     if (row.revision !== config.revision)
@@ -799,7 +918,7 @@ async function equipmentRegistry(search = "") {
       <label id="tls-token-label">Jeton API<input name="token" type="password" autocomplete="new-password" maxlength="4096" placeholder="${config.has_token ? "Laisser vide pour conserver le jeton" : "Jeton de lecture"}"></label>
       </div><p id="tls-file-label">Fichier syslog · <code>${esc(config.filename || "Indisponible")}</code></p>
       <p>Désactiver la collecte ou choisir syslog supprime le jeton enregistré. Une lecture réussie ne garantit pas la réception de tous les événements.</p>
-      <div class="actions"><button type="button" id="equipment-tls-cancel">Fermer</button><button type="button" id="equipment-tls-refresh">Actualiser</button><button class="primary" type="submit">Enregistrer la collecte</button></div></form>`;
+      <div id="equipment-tls-result" aria-live="polite"></div><div class="actions"><button type="button" id="equipment-tls-cancel">Fermer</button><button type="button" id="equipment-tls-refresh">Actualiser</button><button type="button" id="equipment-tls-test">Tester la connexion</button><button type="button" id="equipment-tls-now">Collecter maintenant</button><button class="primary" type="submit">Enregistrer la collecte</button></div></form>`;
     const form = $("#equipment-tls-config");
     const showMode = () => {
       form.elements.token.required =
@@ -817,6 +936,43 @@ async function equipmentRegistry(search = "") {
     showMode();
     $("#equipment-tls-cancel").onclick = () => (container.innerHTML = "");
     $("#equipment-tls-refresh").onclick = () => tlsConfig(row).catch(error);
+    const tlsResult = form.querySelector("#equipment-tls-result");
+    if(!config.enabled) tlsResult.textContent="Activez et enregistrez la collecte pour tester cette source.";
+    let dirty = false;
+    form.addEventListener("input", () => {
+      dirty = true;
+      $("#equipment-tls-test").disabled = true;
+      $("#equipment-tls-now").disabled = true;
+      tlsResult.textContent =
+        "Enregistrez les modifications avant le test ou la collecte.";
+    });
+    for (const [id, route] of [
+      ["equipment-tls-test", "tls_test"],
+      ["equipment-tls-now", "tls_now"],
+    ]) {
+      const button = $("#" + id);
+      button.disabled = !config.enabled;
+      button.onclick = async () => {
+        button.disabled = true;
+        try {
+          tlsResult.textContent = "Lecture en cours…";
+          const result = await api(route, {
+            id: row.id,
+            revision: config.revision,
+            base: config.base,
+            generation: config.generation,
+          });
+          showDiagnostic(tlsResult, result);
+        } catch (e) {
+          showDiagnostic(tlsResult, {
+            ok: false,
+            message: e.message,
+          });
+        } finally {
+          button.disabled = dirty;
+        }
+      };
+    }
     form.onsubmit = async (event) => {
       event.preventDefault();
       const button = form.querySelector('[type="submit"]');

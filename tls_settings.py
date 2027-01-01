@@ -2,6 +2,7 @@
 """Collectes BIG-IP approuvées par un administrateur pour une fiche précise."""
 
 import hashlib
+import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,6 +12,10 @@ import equipment
 import identity
 import tls_events
 from vendors import check
+
+
+class ManualError(ValueError):
+    """Un diagnostic local dont le message peut être retourné à l'interface."""
 
 
 def init(db):
@@ -224,7 +229,77 @@ def _approved(db, device, generation):
     return job
 
 
-def run(path, device, generation):
+def _manual_approved(db, data, user):
+    if not db.execute(
+        "SELECT 1 FROM accounts WHERE name=? AND role='admin'", (user,)
+    ).fetchone():
+        raise PermissionError
+    try:
+        job = _approved(db, data["id"], data["generation"])
+    except ValueError:
+        raise ManualError(
+            "Collecte inactive ou suspendue. Vérifiez la fiche et ses réglages."
+        ) from None
+    if any(
+        type(data[key]) is not int or data[key] != job[key]
+        for key in ("base", "revision", "generation")
+    ):
+        raise ManualError("Fiche ou réglages modifiés. Actualisez le formulaire.")
+    return job
+
+
+def manual(path, data, user, role, test):
+    """Réserver la lecture dans le même calendrier que le collecteur automatique."""
+    import app
+    import tls_runner
+
+    if role != "admin":
+        raise PermissionError
+    device, generation = data["id"], data["generation"]
+    with closing(app.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        job = _manual_approved(db, data, user)
+        now = int(time.time())
+        if job["status"] == "running" and job["due"] > now:
+            raise ManualError("Lecture déjà en cours pour cet équipement.")
+        lease = now + tls_runner.LEASE
+        db.execute(
+            "UPDATE tls_jobs SET status='running',due=? WHERE device=?",
+            (lease, device),
+        )
+    status = "error"
+    try:
+        result = run(path, device, generation, request=(data, user, lease), test=test)
+        status = "ok"
+        return result
+    finally:
+        # La mise à jour est conditionnée au même bail et aux mêmes réglages.
+        with closing(app.connect(path)) as db, db:
+            if test:
+                status = job["status"] if job["status"] != "running" else "pending"
+                due, last_run = job["due"], job["last_run"]
+            else:
+                last_run = int(time.time())
+                due = last_run + job["interval"]
+            db.execute(
+                """UPDATE tls_jobs SET due=?,status=?,last_run=?
+                   WHERE device=? AND generation=? AND enabled=1
+                     AND status='running' AND due=?""",
+                (due, status, last_run, device, generation, lease),
+            )
+
+
+def _read_approved(db, device, generation, request):
+    if request is None:
+        return _approved(db, device, generation)
+    data, user, lease = request
+    job = _manual_approved(db, data, user)
+    if job["status"] != "running" or job["due"] != lease or lease <= time.time():
+        raise ManualError("Réservation expirée. Relancez la lecture.")
+    return job
+
+
+def run(path, device, generation, *, request=None, test=False):
     """Ne pas conserver de verrou SQLite pendant les entrées-sorties."""
     import app
     import tls_vault
@@ -232,7 +307,7 @@ def run(path, device, generation):
 
     with closing(app.connect(path)) as db:
         db.execute("BEGIN")
-        job = _approved(db, device, generation)
+        job = _read_approved(db, device, generation, request)
     tz = _tz(job["timezone"])
     if job["mode"] == "api":
         token = tls_vault.unseal(path, device, job["origin"], job["sealed"])
@@ -240,12 +315,32 @@ def run(path, device, generation):
         lines = tls_watch.ltm_events.fetch(client)
     else:
         source = _file(path, device)
-        check(not source.is_symlink(), "Lien de journal interdit.")
-        lines = tls_watch._file_lines(source)
+        if source.is_symlink():
+            raise ManualError("Lien de journal interdit.")
+        try:
+            lines = tls_watch._file_lines(source)
+        except FileNotFoundError:
+            raise ManualError(
+                "Le fichier syslog indiqué sur la fiche est absent."
+            ) from None
+        except PermissionError:
+            raise ManualError(
+                "Le serveur ne peut pas lire le fichier syslog."
+            ) from None
+        except ValueError:
+            raise ManualError("Le journal doit être un fichier ordinaire.") from None
     selected = list(tls_watch._selected(lines, job["hostname"]))
+    details = [
+        "Journal LTM accessible via l’API iControl REST."
+        if job["mode"] == "api"
+        else "Fichier syslog accessible.",
+        f"Lignes correspondant au nom d’hôte configuré · {len(selected)}.",
+    ]
     with closing(app.connect(path)) as db, db:
-        db.execute("BEGIN IMMEDIATE")
-        _approved(db, device, generation)
+        db.execute("BEGIN" if test else "BEGIN IMMEDIATE")
+        _read_approved(db, device, generation, request)
+        if test:
+            return details
         count = tls_events.store(db, job["base"], device, job["revision"], selected, tz)
         # Mémoriser la réussite dans la même transaction que les événements.
         db.execute(
@@ -254,3 +349,6 @@ def run(path, device, generation):
         )
         if count:
             identity.event(db, "system", "tls-events", device)
+        if request is not None:
+            identity.event(db, request[1], "tls-collect-now", device)
+    return [*details, f"Événements ajoutés · {count}."]

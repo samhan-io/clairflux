@@ -1467,3 +1467,32 @@ body:has(.expanded) {
 #trace-form input::placeholder {
   font-size: 12px;
 }
+
+#equipment-device-action {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f3f8fa;
+  border: 1px solid #c8d8df;
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+#equipment-device-action textarea {
+  width: 100%;
+  font-family: monospace;
+  resize: vertical;
+}
+.device-diagnostic {
+  margin: 0.8rem 0;
+  padding: 0.7rem;
+  border-left: 3px solid #b12d42;
+  background: #fff3f3;
+  overflow-wrap: anywhere;
+}
+.device-diagnostic[data-status="success"] {
+  border-color: #078168;
+  background: #eaf8f5;
+}
+#equipment-device-action .actions,
+#equipment-tls-config .actions {
+  flex-wrap: wrap;
+}

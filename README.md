@@ -10,7 +10,7 @@ Retrouver la règle qui décide d’un accès, suivre le trajet d’un flux IPv4
 
 [Collecte automatique des alertes TLS](docs/f5-tls-events.md) · [TLS BIG-IP](https://samhan-io.github.io/clairflux/demo/#carte/tls) · [Stockage et rôles](docs/registre-postgresql.md) · [Registre permanent et collecte SSH/API](docs/equipements.md) · [Session répliquée](https://samhan-io.github.io/clairflux/demo/#carte/ha) · [Refus au retour](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) · [Collecte HA](docs/collecte-ha.md) · [Laboratoire KVM](docs/lab-ha.md) · [Diagnostic TLS BIG-IP et limites](docs/bigip-tls.md)
 
-> **Bêta 0.3.9.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
+> **Bêta 0.3.10.** Les tests utilisent des configurations fictives. Validez les résultats sur une maquette de votre infrastructure avant toute décision opérationnelle. ClairFlux ne modifie aucun équipement.
 
 *English — Self-hosted firewall policy review, IPv4/IPv6 path tracing, NAT, change approval and audit reports. French interface. The public demo uses synthetic data and precomputed flows.*
 

@@ -1,6 +1,11 @@
 # Nouveautés
 
-## En préparation
+## 0.3.10 — Bêta du 1er janvier 2027
+
+### Équipements
+
+- [Tester la connexion et collecter maintenant](docs/equipements.md) depuis les fiches API BIG-IP LTM, FortiGate, PAN-OS et SNS. Le diagnostic indique l’étape, la durée et les contrôles à effectuer. Une configuration différente reste soumise à revue.
+- Le panneau de collecte TLS BIG-IP peut tester sa source enregistrée ou récupérer immédiatement les nouvelles alertes.
 
 ### Carte et démo
 

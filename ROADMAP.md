@@ -1,6 +1,6 @@
 # Feuille de route officielle de ClairFlux
 
-État du 1er janvier 2027 · Bêta 0.3.9 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
+État du 1er janvier 2027 · Bêta 0.3.10 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
 
 Ce document centralise les travaux connus. Les priorités indiquent un ordre de travail, sans date de livraison promise. Un test sur données synthétiques ne qualifie aucun firmware. Les changements proposés restent soumis à une revue humaine. Le logiciel n’écrit pas sur les équipements.
 
@@ -8,7 +8,7 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 
 | Domaine | Disponible en bêta | Preuve et limite |
 | --- | --- | --- |
-| Inventaire | Fiches versionnées, sites, modèles, contextes, transport, archivage et historique. SQLite ou PostgreSQL pour les fiches. | [Tests du registre](test_equipment.py) et [migration PostgreSQL](test_equipment_pg.py). Une instance applicative garde sa base locale. |
+| Inventaire | [Test de connexion et collecte à la demande sur quatre familles API](docs/equipements.md), fiches versionnées, sites, modèles, contextes, transport, archivage et historique. SQLite ou PostgreSQL pour les fiches. | [Tests du registre](test_equipment.py) et [migration PostgreSQL](test_equipment_pg.py). Une instance applicative garde sa base locale. |
 | Accès | Comptes locaux et LDAPS, rôles, séparation demandeur et décideur, gestionnaire d’inventaire. | [Droits](docs/registre-postgresql.md). Les autorisations sont globales. |
 | Carte | IPv4 et IPv6, règles d’origine quand connues, NAT, routes, contextes, ECMP aller et retour et divergences. | [Modèle de routage](ROUTING.md). Les branches sont bornées et les données manquantes doivent rester visibles. |
 | Sessions | Corrélation par tuple et par membre, réplication ou refus signalé, observabilité des incertitudes. | [Relevés HA](docs/collecte-ha.md). La santé du cluster ne prouve pas la présence d’une session. |

@@ -222,6 +222,8 @@ def submit_change(
     domains=None,
     equipment_revision=None,
     equipment_transport="api",
+    admin_session=None,
+    expected_base=None,
 ):
     """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
@@ -229,10 +231,19 @@ def submit_change(
     with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN IMMEDIATE")
-        _authorize(db, actor)
+        if admin_session is None:
+            _authorize(db, actor)
+        elif (
+            identity.session(db, admin_session) != (actor, "admin")
+            or equipment_revision is None
+            or not db.execute("SELECT 1 FROM instance WHERE mode='server'").fetchone()
+        ):
+            raise PermissionError
         if equipment_revision is not None:
             _registered_equipment(db, device, equipment_revision, equipment_transport)
         active, base = app.fetch(db)
+        if admin_session is not None and base != expected_base:
+            raise ValueError("Politique modifiée pendant la collecte.")
 
         def finish(status, version):
             """Journaliser aussi une collecte sans nouvelle proposition, sans son contenu."""

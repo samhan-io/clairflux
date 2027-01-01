@@ -51,6 +51,57 @@ class SettingsTests(unittest.TestCase):
     def read(self):
         return app.api(self.db, "tls_config", self.data, "operator", "admin")
 
+    def manual(self, test, **changes):
+        return tls_settings.manual(
+            self.path,
+            {"id": "ADC-01", "generation": 1, "base": 1, "revision": 1, **changes},
+            "operator",
+            "admin",
+            test,
+        )
+
+    def test_manual_read_and_collect(self):
+        config = self.save(mode="syslog", token="")
+        with self.assertRaisesRegex(tls_settings.ManualError, "est absent"):
+            self.manual(test=True)
+        Path(config["filename"]).write_text(lab.log(lab.failure()), encoding="utf-8")
+        self.assertIn("Fichier syslog accessible.", self.manual(test=True))
+        self.assertEqual(self.read()["status"], "En attente")
+        self.assertFalse(self.read()["last_success"])
+        self.assertFalse(
+            app.api(self.db, "tls_events", {"base": 1}, "operator", "admin")["items"]
+        )
+        self.assertIn("Événements ajoutés · 1.", self.manual(test=False))
+        self.assertEqual(self.read()["status"], "Lecture réussie")
+        self.assertFalse(tls_runner.tick(self.path, tls_settings.run))
+        self.assertIn("Événements ajoutés · 0.", self.manual(test=False))
+
+    def test_manual_checks_reservation_and_permissions(self):
+        self.save()
+        with self.assertRaises(tls_settings.ManualError):
+            self.manual(test=False, revision=2)
+
+        def during_read(client):
+            self.assertFalse(tls_runner.tick(self.path, tls_settings.run))
+            with self.assertRaisesRegex(tls_settings.ManualError, "déjà en cours"):
+                self.manual(test=True)
+            with self.db:
+                self.db.execute(
+                    "UPDATE accounts SET role='disabled' WHERE name='operator'"
+                )
+            return lab.log(lab.failure()).splitlines()
+
+        with (
+            patch("tls_watch.Client"),
+            patch("tls_watch.ltm_events.fetch", side_effect=during_read),
+            self.assertRaises(PermissionError),
+        ):
+            self.manual(test=False)
+        self.assertFalse(self.read()["last_success"])
+        self.assertFalse(
+            app.api(self.db, "tls_events", {"base": 1}, "operator", "admin")["items"]
+        )
+
     def test_restore_separate_vault(self):
         """La copie SQLite ne doit permettre aucune requête sans le coffre associé."""
         self.save()

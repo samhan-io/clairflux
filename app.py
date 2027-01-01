@@ -719,6 +719,14 @@ def create_app(filename, origin, demo=False):
                         cookie, secure=secure, httponly=True, samesite="Strict"
                     )
                     return response
+                if route in ("device_test", "device_collect", "tls_test", "tls_now"):
+                    if demo or who[1] != "admin":
+                        raise PermissionError
+                    # Libérer la transaction avant toute communication distante.
+                    db.commit()
+                    import device_actions
+
+                    return device_actions.execute(filename, route, data, *who, token)
                 return api(db, route, data, *who, cache=active)
         except equipment_pg.EquipmentUnavailable:
             return {"error": "Registre PostgreSQL indisponible."}, 503

@@ -20,11 +20,13 @@ from urllib.parse import urlsplit
 import app
 import collect
 import connectors
+import equipment
 import identity
 import test_api_checkpoint as cp
 import test_api_fortigate as fg
 import test_api_panos as pan
 import test_api_stormshield as sns
+from test_equipment import CARD
 
 OPENSSL = shutil.which("openssl") or (
     "C:/Program Files/Git/usr/bin/openssl.exe"
@@ -268,7 +270,23 @@ class HttpsTests(unittest.TestCase):
         with closing(app.connect(file)) as db:
             app.init(db, False)
             identity.provision(db, "svc-api", "editor", password=os.urandom(24).hex())
+            password = os.urandom(24).hex()
+            identity.provision(db, "operator", "admin", password=password)
             db.commit()
+            url = "http://127.0.0.1:8765"
+            web = app.create_app(file, url).test_client()
+
+            def post(route, data):
+                return web.post(
+                    "/api/" + route, base_url=url, headers={"Origin": url}, json=data
+                )
+
+            self.assertEqual(
+                post(
+                    "login", {"username": "operator", "password": password}
+                ).status_code,
+                200,
+            )
             for kind, fixture, options in cases:
                 with self.subTest(kind=kind):
                     self.server.fixture = fixture
@@ -310,6 +328,50 @@ class HttpsTests(unittest.TestCase):
                     self.assertEqual(result["status"], "created")
                     active, base = app.fetch(db)
                     self.assertFalse(any(row["device"] == kind for row in active))
+                    # Vérifier la même projection via le serveur Web et un vrai
+                    # transport HTTPS local. Seule la racine de confiance change.
+                    cards = {
+                        "fortigate": "fortinet-fortigate",
+                        "panos": "palo-alto-panos",
+                        "bigip": "f5-bigip-ltm",
+                        "stormshield": "stormshield-sns",
+                    }
+                    if kind in cards:
+                        with db:
+                            equipment.save(
+                                db,
+                                dict(
+                                    CARD,
+                                    id=kind,
+                                    host="127.0.0.1",
+                                    port=self.server.server_port,
+                                    context="",
+                                    technology=cards[kind],
+                                ),
+                                "operator",
+                            )
+                        self.server.fixture = {
+                            "bigip": f5,
+                            "fortigate": fg.FixtureClient(),
+                            "panos": pan._Firewall(),
+                            "stormshield": sns.Session(sns.policy(sns.RULE)),
+                        }[kind]
+                        context = ssl.create_default_context(cafile=self.ca)
+                        with patch("ssl.create_default_context", return_value=context):
+                            response = post(
+                                "device_collect",
+                                {
+                                    "id": kind,
+                                    "revision": 1,
+                                    "base": base,
+                                    "origin": self.origin,
+                                    "secret": getattr(fixture, "secret", "test"),
+                                    "username": "reader",
+                                    "options": options,
+                                },
+                            )
+                        self.assertTrue(response.json.get("ok"), response.json)
+                        self.assertIn("déjà en attente", str(response.json))
                     review = app.api(db, "review", result)
                     if kind == "bigip":
                         self.assertEqual(

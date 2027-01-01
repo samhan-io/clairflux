@@ -16,6 +16,10 @@ Les tentatives sont séquentielles. Une source lente peut retarder la suivante. 
 
 Les réglages restent dans SQLite même avec un registre PostgreSQL. Le jeton est chiffré et lié à l’équipement et à son origine HTTPS. La clé locale se trouve dans `<base SQLite>.tls-vault/master.key`. Protégez le répertoire de données et conservez une sauvegarde séparée et protégée de la clé. Sans celle-ci, il faudra saisir les jetons à nouveau. Une sauvegarde de tout le volume peut contenir à la fois la clé et les données. Ne partagez pas ce volume.
 
+## Vérifier la source ou lire immédiatement
+
+Dans **Collecte TLS**, enregistrez les réglages et sélectionnez **Tester la connexion**. Le résultat indique la source accessible et le nombre de lignes retenues par le filtre du nom d’hôte. Le test ne crée aucun événement. Avec **Collecter maintenant**, le serveur indique combien de nouveaux événements ont été ajoutés et reprogramme la prochaine lecture après l’intervalle choisi. Une lecture automatique déjà en cours bloque la lecture manuelle concurrente. Le bouton **Actualiser** recharge les résultats enregistrés. Sur la fiche principale, les [actions de configuration](equipements.md) ont un périmètre distinct.
+
 ## Variante autonome en ligne de commande
 
 En mode serveur, préparer une [fiche API](equipements.md) BIG-IP LTM et un [compte local éditeur](collecte.md) dédié dont le nom commence par `svc-`. La topologie acceptée doit contenir le profil BIG-IP et la VIP TCP. Remplacer les valeurs d’exemple, notamment les deux numéros de version, le nom exact du système dans le journal et l’origine HTTPS approuvée avec son port. Synchroniser les horloges. Utiliser le fuseau des dates locales du journal, par exemple Europe/Paris si la base de fuseaux est installée, ou UTC si le journal est en UTC.
