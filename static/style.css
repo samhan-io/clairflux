@@ -1468,7 +1468,19 @@ body:has(.expanded) {
   font-size: 12px;
 }
 
+#equipment-device-action :is(h3, p, .actions),
+.device-diagnostic p {
+  margin: 0;
+}
+.device-diagnostic strong {
+  font-size: 1rem;
+}
+.device-diagnostic {
+  display: grid;
+  gap: 0.35rem;
+}
 #equipment-device-action {
+  gap: 0.75rem;
   margin-top: 1rem;
   padding: 1rem;
   background: #f3f8fa;
@@ -1482,7 +1494,7 @@ body:has(.expanded) {
   resize: vertical;
 }
 .device-diagnostic {
-  margin: 0.8rem 0;
+  margin: 0.2rem 0;
   padding: 0.7rem;
   border-left: 3px solid #b12d42;
   background: #fff3f3;
