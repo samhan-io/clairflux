@@ -1,6 +1,12 @@
 # Revue des références aux objets FortiGate
 
-Utiliser un extrait texte UTF-8 d’un seul VDOM IPv4. Conserver les blocs plats `config firewall address`, `config firewall addrgrp`, `config firewall service custom`, `config firewall service group` et `config firewall policy` disponibles pour ce contexte. L’outil refuse une section, une commande ou un champ hors du sous-ensemble décrit dans le code. Les enveloppes VDOM et les configurations IPv6 sont hors de ce périmètre. L’extrait de recette peut servir à vérifier la commande.
+Préparez un extrait UTF-8 d’un seul VDOM IPv4. Gardez les sections suivantes lorsqu’elles existent.
+
+- Adresses et groupes — `config firewall address` et `config firewall addrgrp`.
+- Services et groupes — `config firewall service custom` et `config firewall service group`.
+- Règles — `config firewall policy`.
+
+Retirez les autres sections et les lignes qui encadrent le VDOM. L’outil refuse les commandes ou champs qu’il ne reconnaît pas. Pour essayer avec les données fictives du dépôt, lancez cette commande.
 
 ```sh
 python -m tools.review_objects --config fixtures/vendors/fortigate.conf

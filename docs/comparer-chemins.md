@@ -42,6 +42,10 @@ La lecture SQLite utilise une seule transaction en lecture seule. La comparaison
 
 ## Exceptions et justificatifs
 
-Une date facultative de fin d’exception s’applique à la demande entière, jusqu’à la fin du jour indiqué en UTC. Une demande échue reste consultable et peut être refusée. Le serveur bloque son acceptation même si la page était déjà ouverte avant minuit. Actualiser le journal pour voir les échéances. Une version déjà acceptée reste active après sa date de fin. Examiner les règles encore présentes puis proposer le retrait ou une nouvelle version. Aucune commande n’est envoyée aux équipements.
+La date de fin est facultative. Elle vaut pour toute la demande, jusqu’à minuit UTC à la fin du jour choisi. Passé ce délai, vous pouvez encore consulter ou refuser la demande. Le serveur bloque son acceptation, même si la page est restée ouverte.
 
-Depuis le journal, ouvrir une demande acceptée. Un administrateur ou un décideur peut y ajouter la référence d’un justificatif externe selon le même format que le ticket. Le journal conserve l’auteur et l’heure UTC de chaque ajout. Une référence identique ne peut être ajoutée deux fois à la même demande. La date affichée est celle de l’enregistrement dans ClairFlux. L’application ne vérifie ni la pièce externe ni la réalisation du déploiement. Ces références sont visibles par les lecteurs. Ne pas saisir de secret.
+**Une version déjà acceptée reste active.** Pour retirer une exception, vérifiez les règles concernées et proposez une nouvelle version. ClairFlux ne modifie aucun équipement.
+
+Dans le journal, ouvrez une demande acceptée. Un administrateur ou un décideur peut y ajouter la référence d’un justificatif au même format que le ticket. Les lecteurs voient cette référence, son auteur et la date de saisie en UTC. Ne saisissez aucun secret.
+
+ClairFlux refuse les doublons sur une même demande. Il ne consulte pas le justificatif et ne vérifie pas le déploiement.

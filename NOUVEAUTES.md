@@ -2,25 +2,30 @@
 
 ## En préparation
 
-- [Exceptions datées et justificatifs de déploiement](docs/comparer-chemins.md), [revue des accès dans l’interface](docs/exploitation.md) et [historique des comparaisons](docs/collecte.md).
-- [Revue des objets FortiGate](docs/revue-objets.md) et [import Check Point avec dictionnaire IPv4](docs/checkpoint-dictionnaire.md).
-- [Démo HA](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) avec un refus de session sur le chemin retour.
+### Carte et démo
 
-- [Démo interactive sur l’accueil](https://samhan-io.github.io/clairflux/#demo) avec quatre trajets fictifs à rejouer et un accès direct à chaque carte.
-- [Référence de ticket et comparaison d’une demande à sa version de départ](docs/comparer-chemins.md), [compteurs horodatés](docs/revue-compteurs.md) et [historique de collecte](docs/collecte.md).
-- [Santé du cluster et synchronisation de configuration](docs/collecte-ha.md) affichées séparément des sessions. Une chaîne de certificats signalée comme héritée reste indéterminée sur BIG-IP.
-- [Revue locale des accès](docs/exploitation.md) et [comparaison des chemins retour](docs/comparer-chemins.md) avec l’option `--roundtrip`.
-- Les collecteurs refusent les couches Panorama héritées visibles dans la projection locale et les lignes de règles SERVERD de structure inconnue.
-- Les exercices de restauration couvrent le renouvellement du certificat PostgreSQL et la reprise d’une collecte avec son coffre BIG-IP.
-- Les éditeurs locaux dont le nom commence par `svc-` sont désormais réservés aux collectes. [Vérifier les comptes personnels avant mise à jour](docs/exploitation.md). Un changement du compte pendant la connexion invalide la tentative en cours.
-- [Exercice de restauration SQLite et PostgreSQL](docs/registre-postgresql.md) et [bancs de charge](docs/charge.md) avec mémoire, seuils et scénarios simultanés.
-- Vérifications hors ligne des [plans du laboratoire](test_appliances_roadmap.py) et du [traitement des flux FortiGate](docs/fortigate-scenarios.md).
-- BIG-IP rapproche les profils SNI génériques simples et affiche la [dernière lecture automatique réussie](docs/f5-tls-events.md), même après une tentative en échec.
-- [Contrôle en lecture seule](docs/registre-postgresql.md) des divergences entre le journal SQLite et les révisions PostgreSQL.
-- [Scénarios HA synthétiques](docs/collecte-ha.md) et périmètre des pilotes associés aux fiches du registre.
-- La carte signale les [certificats à renouveler sous 30 jours](docs/bigip-tls.md) sur chaque segment BIG-IP. La recherche des signaux LTM est bornée en cas de réutilisation intensive des ports.
-- [Comparaison des chemins aller](docs/comparer-chemins.md) entre deux jeux de règles et de routes.
-- [Catalogue de 66 profils](docs/catalogue.md), [matrice de droits](test_role_matrix.py) et [essais de charge mixte](docs/charge.md).
+- [Rejouez quatre trajets](https://samhan-io.github.io/clairflux/#demo) depuis l’accueil. Dans le [scénario HA](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus), le flux passe à l’aller et le second pare-feu le refuse au retour.
+- La carte distingue [l’état du cluster, la synchronisation de la configuration et la présence d’une session](docs/collecte-ha.md).
+- Sur BIG-IP, la carte signale les [certificats qui expirent dans les 30 jours](docs/bigip-tls.md). Le collecteur reconnaît les noms SNI comme `*.vip.test`. Si le profil hérite de sa chaîne de certificats, l’échéance reste inconnue.
+- La fiche BIG-IP conserve la [dernière lecture réussie](docs/f5-tls-events.md) après un échec. La recherche dans les journaux LTM reste limitée à la fenêtre de corrélation, même quand plusieurs connexions réutilisent un port.
+
+### Changements et accès
+
+- Associez un ticket à une demande, fixez une date de fin d’exception et consignez un justificatif après déploiement. [Comparez les trajets avant et après le changement](docs/comparer-chemins.md). L’option `--roundtrip` inclut le retour.
+- Les administrateurs peuvent [consulter les accès](docs/exploitation.md) depuis la vue d’ensemble. Chaque fiche affiche les [vingt dernières comparaisons de configuration](docs/collecte.md).
+- Les éditeurs locaux dont le nom commence par `svc-` sont réservés aux collectes. [Vérifiez les comptes personnels avant la mise à jour](docs/exploitation.md). Modifier un compte interrompt toute tentative de connexion en cours.
+
+### Imports et contrôles
+
+- Check Point accepte les [dictionnaires IPv4 et les groupes imbriqués](docs/checkpoint-dictionnaire.md). Les collecteurs refusent les couches Panorama héritées visibles dans un export local et les lignes SERVERD de structure inconnue.
+- Retrouvez les [règles qui citent un objet FortiGate](docs/revue-objets.md), directement ou via un groupe. Vous pouvez aussi [rapprocher les compteurs d’un export](docs/revue-compteurs.md).
+- Le [catalogue](docs/catalogue.md) recense 66 profils et précise les données que chaque pilote sait lire.
+
+### Tests et restauration
+
+- [Comparez le journal SQLite aux révisions PostgreSQL](docs/registre-postgresql.md) après une interruption. Les essais couvrent la restauration des deux bases, le renouvellement du certificat PostgreSQL et la reprise avec le coffre BIG-IP.
+- Les [tests de charge](docs/charge.md) mesurent la mémoire, le débit et les temps de réponse pendant les lectures et écritures simultanées.
+- Les tests hors ligne couvrent aussi les [droits](test_role_matrix.py), les [plans du laboratoire](test_appliances_roadmap.py) et le [traitement des flux FortiGate](docs/fortigate-scenarios.md).
 
 ## 0.3.9 — Bêta du 31 décembre 2026
 
