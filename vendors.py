@@ -219,9 +219,80 @@ def cp_member(items):
     return "any"
 
 
+def _cp_dictionary(doc):
+    """Résoudre une seule page IPv4, sans mélanger objets intégrés et UID."""
+    # Import tardif : les connecteurs utilisent les validateurs du présent module.
+    # _convert ne contacte jamais le gestionnaire et borne les groupes imbriqués.
+    from connectors.checkpoint import _convert, _rules, _uid
+
+    fields(doc, "from to total rulebase objects-dictionary", "uid name")
+    check(all(type(doc[k]) is int for k in ("from", "to", "total")))
+    check(doc["from"] == 1 and 0 < doc["to"] == doc["total"] <= engine.MAX_RULES)
+    check(isinstance(doc["objects-dictionary"], list))
+    objects = {}
+    for obj in doc["objects-dictionary"]:
+        check(isinstance(obj, dict))
+        uid = _uid(obj["uid"])
+        check(uid not in objects)
+        kind = obj["type"]
+        required = {
+            "host": "ipv4-address",
+            "network": "subnet4 mask-length4",
+            "address-range": "ipv4-address-first ipv4-address-last",
+            "group": "members",
+            "service-group": "members",
+            "service-tcp": "port",
+            "service-udp": "port",
+            "RulebaseAction": "name",
+            "Track": "name",
+            "Global": "name",
+            "CpmiAnyObject": "name",
+        }[kind]
+        optional = "name domain comments meta-info"
+        if kind in ("service-tcp", "service-udp"):
+            optional += " source-port match-by-protocol-signature protocol"
+        fields(obj, f"uid type {required}", optional)
+        if "members" in obj:
+            check(isinstance(obj["members"], list) and obj["members"])
+            for member in obj["members"]:
+                _uid(member)
+        objects[uid] = obj
+
+    check(isinstance(doc["rulebase"], list))
+    for entry in doc["rulebase"]:
+        check(isinstance(entry, dict))
+        if entry["type"] == "access-section":
+            fields(entry, "type rulebase", "uid name comments meta-info")
+    rules = list(_rules(doc["rulebase"]))
+    check(len(rules) == doc["total"])
+    seen = set()
+    remaining = engine.MAX_RULES
+    for number, item in enumerate(rules, 1):
+        uid = _uid(item["uid"])
+        check(uid not in seen and uid not in objects)
+        seen.add(uid)
+        check(type(item["rule-number"]) is int and item["rule-number"] == number)
+        fields(
+            item["track"],
+            "type",
+            "per-session per-connection accounting enable-firewall-session",
+        )
+        for key in ("source", "destination", "service"):
+            check(isinstance(item[key], list))
+            for ref in item[key]:
+                _uid(ref)
+        # parse ajoute l'équipement fourni par l'opérateur à toutes les variantes.
+        for row in _convert(item, objects, "ipv4", "", remaining):
+            remaining -= 1
+            yield row
+
+
 def checkpoint(text):
-    """Une couche plate complète, objets intégrés, aucune résolution réseau."""
+    """Une couche complète, objets intégrés ou dictionnaire, sans accès réseau."""
     doc = json.loads(text, object_pairs_hook=unique)
+    if isinstance(doc, dict) and "objects-dictionary" in doc:
+        yield from _cp_dictionary(doc)
+        return
     fields(doc, "from to total rulebase", "uid name")
     rows = doc["rulebase"]
     check(

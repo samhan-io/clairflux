@@ -2,7 +2,11 @@
 
 ## En préparation
 
-- [Démo interactive sur l’accueil](https://samhan-io.github.io/clairflux/#demo) avec trois trajets fictifs à rejouer et un accès direct à chaque carte.
+- [Exceptions datées et justificatifs de déploiement](docs/comparer-chemins.md), [revue des accès dans l’interface](docs/exploitation.md) et [historique des comparaisons](docs/collecte.md).
+- [Revue des objets FortiGate](docs/revue-objets.md) et [import Check Point avec dictionnaire IPv4](docs/checkpoint-dictionnaire.md).
+- [Démo HA](https://samhan-io.github.io/clairflux/demo/#carte/ha-refus) avec un refus de session sur le chemin retour.
+
+- [Démo interactive sur l’accueil](https://samhan-io.github.io/clairflux/#demo) avec quatre trajets fictifs à rejouer et un accès direct à chaque carte.
 - [Référence de ticket et comparaison d’une demande à sa version de départ](docs/comparer-chemins.md), [compteurs horodatés](docs/revue-compteurs.md) et [historique de collecte](docs/collecte.md).
 - [Santé du cluster et synchronisation de configuration](docs/collecte-ha.md) affichées séparément des sessions. Une chaîne de certificats signalée comme héritée reste indéterminée sur BIG-IP.
 - [Revue locale des accès](docs/exploitation.md) et [comparaison des chemins retour](docs/comparer-chemins.md) avec l’option `--roundtrip`.

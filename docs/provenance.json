@@ -3,7 +3,7 @@
     "license": "GPL-3.0-only",
     "origin": "Générateur de la démonstration sur données fictives",
     "reviewed": "2027-01-01",
-    "sha256": "75b1495aa25238bc7379dcffa8dca79d2a07a3505dc1dd669fd57b36c0b6df95"
+    "sha256": "bd484d3622f6367319e7183e195ec1916a8b5c6c2cc7cf690f89b0172f9c1443"
   },
   "docs/jauges/1.svg": {
     "license": "GPL-3.0-only",
@@ -51,7 +51,7 @@
     "license": "GPL-3.0-only",
     "origin": "Page de présentation de ClairFlux",
     "reviewed": "2027-01-01",
-    "sha256": "e136aa9a77a3b73d0275ba5f2149fa1a13a812085f6be51eb9be4a52240b792d"
+    "sha256": "dfcab3f248d8cec81e7a15dabcaac13cf418662491b3e7a58fba138f214cf0e0"
   },
   "site/manuel/index.html": {
     "license": "GPL-3.0-only",
@@ -75,7 +75,7 @@
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
     "reviewed": "2027-01-01",
-    "sha256": "67777df6b19bd0c2a5709d8c006cfb045f348c01daf1cee785f725b68d29962d"
+    "sha256": "bda4ecef4e9c356be6fb9d139e03aefef76b28a8f186aea4a09782e75f1acc6b"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",

@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (v) =>
   String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 // Le ticket est une référence facultative, sans accès automatique au système externe.
-const ticketField = () => '<label>Référence du ticket (facultative)<input name="ticket" maxlength="80" pattern="[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){0,79}" title="Commencez par une lettre ou un chiffre. Utilisez ensuite lettres, chiffres, point, tiret, souligné, deux-points ou barre oblique."></label>';
+const ticketField = () => '<label>Référence du ticket (facultative)<input name="ticket" maxlength="80" pattern="[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){0,79}" title="Commencez par une lettre ou un chiffre. Utilisez ensuite lettres, chiffres, point, tiret, souligné, deux-points ou barre oblique."></label><label>Fin d’exception (facultative, jour UTC inclus)<input name="expires_on" type="date"></label>';
 const names = [
   "Vue d’ensemble",
   "Règles",
@@ -292,7 +292,7 @@ function dashboard(scope = {}) {
     1,
     ...active.map((d) => r.filter((x) => x.device === d).length),
   );
-  content.innerHTML = `<section class="scope-bar">${selector("site", "Site", "Tous les sites")}${selector("vendor", "Constructeur", "Tous les constructeurs")}${selector("id", "Équipement", "Tous les équipements")}<button class="link" id="scope-reset">Réinitialiser</button><button class="primary" data-page="6">Suivre un chemin IP →</button></section><div class="metrics">${[
+  content.innerHTML = `<section class="scope-bar">${selector("site", "Site", "Tous les sites")}${selector("vendor", "Constructeur", "Tous les constructeurs")}${selector("id", "Équipement", "Tous les équipements")}${state.role === "admin" ? '<button id="review-access">Revue des accès</button>' : ""}<button class="link" id="scope-reset">Réinitialiser</button><button class="primary" data-page="6">Suivre un chemin IP →</button></section><div class="metrics">${[
     state.registered === undefined
       ? [10, "Équipements", active.length, 1]
       : [
@@ -345,6 +345,7 @@ function dashboard(scope = {}) {
       dashboard({ ...scope, [key]: e.target.value });
   $("#scope-reset").onclick = () => dashboard();
   const open = (id = "") => equipmentRegistry(id).catch(error);
+  if ($("#review-access")) $("#review-access").onclick = () => accessReview(90);
   if ($("#registry-open")) {
     $("#registry-open strong").id = "registry-count";
     $("#registry-open").onclick = () => open();
@@ -464,7 +465,7 @@ function addRule() {
   f.device.onchange();
   form.onsubmit = (e) => {
     e.preventDefault();
-    const { pos, note, ticket, ...rule } = Object.fromEntries(new FormData(form));
+    const { pos, note, ticket, expires_on, ...rule } = Object.fromEntries(new FormData(form));
     const rows = state.rules.slice();
     rows.splice(Number(pos), 0, { ...rule, enabled: true, log: true });
     return propose({
@@ -472,7 +473,7 @@ function addRule() {
       editing: true,
       text: JSON.stringify(rows),
       note,
-      ticket,
+      ticket, expires_on,
     });
   };
 }
@@ -529,13 +530,14 @@ function simulation() {
 }
 function historyView(queue) {
   content.innerHTML = `<section><div class="line"><h2>${queue ? "Demandes en attente" : "Historique local"}</h2><button id="refresh">Actualiser</button></div>${table(
-    ["N°", "Création (UTC)", "Auteur", "Motif", "Ticket", "Décision", "Décideur", ""],
+    ["N°", "Création (UTC)", "Auteur", "Motif", "Ticket", "Fin UTC incluse", "Décision", "Décideur", ""],
     (queue ? pending : state.history).map((v) => [
       v.id,
       esc(v.created),
       esc(v.author || "—"),
       esc(v.note),
       esc(v.ticket || "—"),
+      v.expired ? chip("Échue · " + esc(v.expires_on), "high") : esc(v.expires_on || "—"),
       chip(states[v.status], v.status === "accepted" ? "good" : ""),
       esc(v.decider || "—"),
       `<button class="link" data-review="${v.id}">Examiner →</button>`,
@@ -605,6 +607,10 @@ async function review(id) {
     "Demande n° " + id,
     `<p>${esc(v.note)} · ${states[v.status]} · base n° ${v.base}</p>
  <p>Ticket · ${esc(v.ticket || "Non renseigné")}</p>
+ ${r.expires_on ? `<p>Exception jusqu’au ${esc(r.expires_on)} UTC inclus. ${r.expired ? chip("Échue", "high") : ""} Aucun retrait automatique.</p>` : ""}
+ ${v.status === "accepted" && v.base ? `<h3>Justificatifs de déploiement</h3><p>Références déclarées, sans vérification sur équipement.</p>
+ ${(r.evidence || []).map(x => `<p>${esc(x.reference)} · ${esc(x.actor)} · ${esc(x.recorded)} UTC</p>`).join("") || "<p>Aucune référence.</p>"}
+ ${["reviewer", "admin"].includes(state.role) ? '<form id="deployment"><label>Référence externe<input name="reference" maxlength="80" required></label><button>Ajouter le justificatif</button></form>' : ""}` : ""}
  <p>${r.diff.length} différences · ${r.findings.length} alertes dans la proposition · ${v.decided ? esc(v.decided) + " UTC" : ""}</p>
  <details><summary>Alertes de la version</summary>${r.findings.map((f) => `<p>${chip(levels[f.severity], f.severity)} ${esc(f.device + " / " + f.id + " · " + f.message)}</p>`).join("")}</details>
  ${r.diff.map((d) => `<details><summary>${d.before ? (d.after ? "Modification" : "Suppression") : "Ajout"} · ${esc(d.device + " / " + d.id)}</summary><pre>${esc(JSON.stringify({ avant: d.before, après: d.after }, null, 2))}</pre></details>`).join("")}
@@ -612,13 +618,20 @@ async function review(id) {
  ${r.report !== undefined ? `<details><summary>Rapport de conformité</summary><pre>${esc(JSON.stringify(r.report, null, 2))}</pre></details>` : ""}
  <div class="actions"><button id="save">Exporter</button>${v.status === "pending" && canDecide(v) ? '<button data-status="rejected">Refuser</button><button class="primary" data-status="accepted">Accepter localement</button>' : v.status !== "pending" && id !== state.current && canPropose() ? '<button id="restore">Proposer cette version</button>' : ""}</div>`,
   );
+  if (r.expired) box.querySelector('[data-status="accepted"]')?.remove();
+  if ($("#deployment")) $("#deployment").onsubmit = async (e) => {
+    e.preventDefault();
+    await api("record_deployment", { id, base: state.current, reference: e.target.elements.reference.value });
+    box.close();
+    await review(id);
+  };
   $("#save").onclick = () => download(r.rules, "clairflux-" + id);
   if ($("#restore"))
     $("#restore").onclick = () => {
       modal("Proposer cette version", `<form>${ticketField()}<button class="primary">Préparer la comparaison</button></form>`);
       ($("dialog form").onsubmit = (e) => {
         e.preventDefault();
-        return propose({ kind: "restore", id, note: "Reprise de la version " + id, ticket: e.target.elements.ticket.value });
+        return propose({ kind: "restore", id, note: "Reprise de la version " + id, expires_on: e.target.elements.expires_on.value, ticket: e.target.elements.ticket.value });
       });
     };
   box.querySelectorAll("[data-status]").forEach(
@@ -633,6 +646,24 @@ async function review(id) {
         await refresh(5);
       }),
   );
+}
+
+// Un relevé absent ne permet pas de conclure à l’inactivité du compte.
+async function accessReview(days) {
+  const report = await api("access_review", { days });
+  const labels = { recent: "Dans la période", older: "Antérieure", unknown: "Inconnue", disabled: "Compte désactivé" };
+  modal("Revue des accès", `<form id="access-period"><label>Période en jours<input name="days" type="number" min="1" max="3650" required value="${days}"></label><button>Actualiser la revue</button></form>
+    <p>Comptes de tous les sites au ${esc(report.reviewed_at)}. Une trace absente ne prouve pas l’inactivité.</p>
+    ${table(["Compte", "Rôle", "Source", "Accès", "Dernière trace UTC", "Activité"], report.accounts.map(a => [
+      esc(a.name), esc(a.role), esc(a.provider), a.collector ? "Collecte" : a.web ? "Web" : "Aucun",
+      esc(a.last_evidence_utc || "—"), esc(labels[a.activity])
+    ]))}`);
+  $("#access-period").onsubmit = (e) => {
+    e.preventDefault();
+    const period = Number(e.target.elements.days.value);
+    box.close();
+    return accessReview(period);
+  };
 }
 
 async function equipmentRegistry(search = "") {
@@ -677,7 +708,8 @@ async function equipmentRegistry(search = "") {
       b.onclick = async () => {
         try {
           const row = rows[+b.dataset.equipmentHistory];
-          const history = (await api("equipment_history", { id: row.id })).items
+          const record = await api("equipment_history", { id: row.id });
+          const history = record.items
             .slice()
             .sort((a, b) => b.revision - a.revision);
           const labels = {
@@ -713,7 +745,14 @@ async function equipmentRegistry(search = "") {
             "archived",
           ];
           $("#equipment-form").innerHTML =
-            `<section id="equipment-history"><h3>Historique · ${esc(row.id)}</h3>${history
+            `<section id="equipment-history"><h3>Historique · ${esc(row.id)}</h3>
+             <details><summary>Collectes de configuration · ${record.collections.length} dernières traces</summary>
+             <p>Pour cet identifiant, toutes révisions confondues. Les échecs de connexion ne figurent pas ici.</p>
+             ${record.collections.map(c => {
+               const outcome = {"collection-created":"Nouvelle proposition","collection-pending":"Proposition déjà en attente","collection-unchanged":"Aucun écart"}[c.action];
+               const age = c.age_seconds === null || c.age_seconds < 0 ? "horloge à vérifier" : "il y a " + c.age_seconds + " s";
+               return `<p>${esc(c.stamp)} UTC · ${esc(age)} · ${esc(outcome)}</p>`;
+             }).join("") || "<p>Aucune comparaison enregistrée.</p>"}</details>${history
               .map((item, i) => {
                 const prior = history[i + 1];
                 const changed = prior
@@ -1295,14 +1334,14 @@ function topologyEditor() {
   };
   $("dialog form").onsubmit = (e) => {
     e.preventDefault();
-    const { text, note, ticket } = Object.fromEntries(new FormData(e.target));
+    const { text, note, ticket, expires_on } = Object.fromEntries(new FormData(e.target));
     try {
       JSON.parse(text);
     } catch {
       error(Error("La topologie doit être un JSON valide."));
       return;
     }
-    return propose({ kind: "topology", text, note, ticket });
+    return propose({ kind: "topology", text, note, ticket, expires_on });
   };
 }
 function compliance() {
@@ -1390,7 +1429,7 @@ document.onclick = (e) => {
             ),
           ),
           note: e.target.elements.note.value,
-          ticket: e.target.elements.ticket.value,
+          expires_on: e.target.elements.expires_on.value, ticket: e.target.elements.ticket.value,
         });
       };
   }

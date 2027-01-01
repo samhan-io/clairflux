@@ -115,6 +115,22 @@ class Service(unittest.TestCase):
                 )
                 self.assertTrue(self.call("review", id=req["id"])["rules"])
 
+    def test_checkpoint_dictionary_import(self):
+        self.sign_in("alice", "editor")
+        request = self.call(
+            "propose",
+            base=1,
+            kind="checkpoint",
+            device="lab",
+            note="Dictionnaire",
+            text=(ROOT / "examples/checkpoint-dictionary.json").read_text(
+                encoding="utf-8"
+            ),
+        )
+        rows = self.call("review", id=request["id"])["rules"]
+        self.assertEqual(len(rows), 4)
+        self.assertEqual({row["origin"]["ref"] for row in rows}, {"r1"})
+
     def test_ldaps_and_revocation(self):
         with closing(connect(self.file)) as db, db:
             identity.provision(db, "alice", "editor", "ldap")

@@ -30,3 +30,9 @@ Les autorisations TCP et UDP utilisent les ports de destination de 1 à 65 535. 
 La projection représente les autorisations du groupe choisi pour un sens. L’attachement effectif des interfaces, la combinaison avec d’autres groupes, les réponses d’une connexion existante et le routage VPC sont hors périmètre. Les tests emploient des réponses synthétiques. [Amazon Web Services, guide VPC, Security group rules](https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html).
 
 Références AWS consultées le 29 décembre 2026.
+
+## Adresse de service et tentatives
+
+Le client EC2 utilise la région validée par ClairFlux et ne reprend pas de point de terminaison HTTP configuré dans l’environnement ou les fichiers du SDK. Il n’effectue qu’une seule tentative de lecture, avec expiration de connexion de cinq secondes et de réponse de quinze secondes. Les erreurs du SDK sont remplacées par un message sans détail d’authentification.
+
+Le [test synthétique du SDK](../test_aws.py) contrôle ces paramètres ainsi que la fermeture du client. Ce test n’établit aucune connexion à AWS et ne valide pas les permissions du compte ou le contenu réel du groupe.

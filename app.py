@@ -9,7 +9,7 @@ import re
 import sqlite3
 import webbrowser
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from getpass import getpass
 from pathlib import Path
 from threading import Lock
@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 from flask import Flask, jsonify, request, send_from_directory
 from waitress import serve
 
+import access_review
 import adapters
 import compliance
 import demo_ha
@@ -62,6 +63,13 @@ def init(db, demo_mode=True):
     columns = {r[1] for r in db.execute("PRAGMA table_info(versions)")}
     if "ticket" not in columns:
         db.execute("ALTER TABLE versions ADD COLUMN ticket TEXT NOT NULL DEFAULT ''")
+    if "expires_on" not in columns:
+        db.execute(
+            "ALTER TABLE versions ADD COLUMN expires_on TEXT NOT NULL DEFAULT ''"
+        )
+    db.execute("""CREATE TABLE IF NOT EXISTS deployment_evidence (
+        version INTEGER, reference TEXT, actor TEXT, recorded TEXT DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(version, reference))""")
     for name in ("author", "decider", "topology"):
         if name not in columns:
             db.execute(f"ALTER TABLE versions ADD COLUMN {name} TEXT")
@@ -186,6 +194,10 @@ class ActiveVersion:
 
 def api(db, route, data, user="demo", role="demo", cache=None):
     """Appliquer une opération locale dans la transaction ouverte par le serveur."""
+    if route == "access_review":
+        if role != "admin":
+            raise PermissionError
+        return access_review.report(db, data["days"])
     if route in ("tls_config", "save_tls_config"):
         return tls_settings.configure(db, data, user, role, route == "save_tls_config")
     if route in ("equipment", "equipment_history", "save_equipment"):
@@ -205,7 +217,17 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             )
             return saved
         if route == "equipment_history":
-            return {"items": equipment.history(db, data["id"])}
+            items = equipment.history(db, data["id"])
+            # Les événements antérieurs n'identifient pas la révision de fiche.
+            # Ne jamais leur attribuer le transport ou l'hôte actuellement déclarés.
+            observations = db.execute(
+                """SELECT stamp,action,unixepoch()-unixepoch(stamp) AS age_seconds
+                   FROM events WHERE subject=? AND action IN
+                   ('collection-created','collection-pending','collection-unchanged')
+                   ORDER BY id DESC LIMIT 20""",
+                (data["id"],),
+            )
+            return {"items": items, "collections": [dict(row) for row in observations]}
         return {
             "items": equipment.list_all(db),
             "catalog": list(routing.TARGETS.values()),
@@ -322,7 +344,9 @@ def api(db, route, data, user="demo", role="demo", cache=None):
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":
         history = db.execute(
-            "SELECT id,base,status,note,ticket,created,decided,author,decider FROM versions ORDER BY id DESC"
+            """SELECT id,base,status,note,ticket,created,decided,author,decider,expires_on,
+               (expires_on<>'' AND expires_on<date('now')) AS expired
+               FROM versions ORDER BY id DESC"""
         )
         report, graph = (
             summary
@@ -391,13 +415,24 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         )
     if route == "review":
         row = db.execute(
-            "SELECT base,ticket FROM versions WHERE id=?", (data["id"],)
+            """SELECT base,ticket,expires_on,(expires_on<>'' AND expires_on<date('now')) AS expired
+               FROM versions WHERE id=?""",
+            (data["id"],),
         ).fetchone()
         target, _ = fetch(db, data["id"])
         old = fetch(db, row["base"])[0] if row["base"] else []
         audit = audit_report(target, data["id"])
         return {
             "ticket": row["ticket"],
+            "expires_on": row["expires_on"],
+            "expired": bool(row["expired"]),
+            "evidence": [
+                dict(item)
+                for item in db.execute(
+                    "SELECT reference,actor,recorded FROM deployment_evidence WHERE version=? ORDER BY rowid",
+                    (data["id"],),
+                )
+            ],
             "topology": topology_for(db, data["id"], target),
             "previous_topology": topology_for(db, row["base"], old),
             "report": audit,
@@ -407,7 +442,37 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         }
     if data["base"] != current:
         raise ValueError("Version modifiée. Actualisez la page.")
+    if route == "record_deployment":
+        # Déclaration locale append-only. Aucune consultation du système externe.
+        if role not in ("admin", "reviewer"):
+            raise PermissionError
+        if type(data.get("id")) is not int:
+            raise ValueError("Numéro de demande invalide.")
+        reference = data.get("reference")
+        if not isinstance(reference, str) or not re.fullmatch(
+            r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,79}", reference
+        ):
+            raise ValueError("Référence de déploiement invalide.")
+        changed = db.execute(
+            """INSERT OR IGNORE INTO deployment_evidence(version,reference,actor)
+            SELECT id,?,? FROM versions WHERE id=? AND base>0 AND status='accepted'""",
+            (reference, user, data["id"]),
+        )
+        if not changed.rowcount:
+            raise ValueError("Demande non acceptée ou référence déjà enregistrée.")
+        identity.event(db, user, "deployment-reference", data["id"])
+        return {}
     if route == "propose":
+        # La dernière journée est incluse, selon l'horloge UTC du serveur.
+        expires = data.get("expires_on", "")
+        if not isinstance(expires, str) or (
+            expires
+            and (
+                not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", expires)
+                or date.fromisoformat(expires) < datetime.now(UTC).date()
+            )
+        ):
+            raise ValueError("Date de fin d’exception invalide ou passée.")
         # Référence externe opaque, jamais interprétée comme une URL.
         ticket = data.get("ticket", "")
         if not isinstance(ticket, str) or (
@@ -482,8 +547,17 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         if not diff(rules, target) and updated == topology:
             raise ValueError("Aucune différence avec la version active.")
         cursor = db.execute(
-            "INSERT INTO versions(base,status,note,rules,demo,author,topology,ticket) VALUES(?,'pending',?,?,?,?,?,?)",
-            (current, note, encode(target), demo, user, encode(updated), ticket),
+            "INSERT INTO versions(base,status,note,rules,demo,author,topology,ticket,expires_on) VALUES(?,'pending',?,?,?,?,?,?,?)",
+            (
+                current,
+                note,
+                encode(target),
+                demo,
+                user,
+                encode(updated),
+                ticket,
+                expires,
+            ),
         )
         identity.event(db, user, "propose", cursor.lastrowid)
         return {"id": cursor.lastrowid}
@@ -498,11 +572,12 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             raise PermissionError
         change = db.execute(
             """UPDATE versions SET status=?, decider=?, decided=CURRENT_TIMESTAMP
-            WHERE id=? AND status='pending' AND base=?""",
-            (status, user, data["id"], current),
+            WHERE id=? AND status='pending' AND base=?
+            AND (?='rejected' OR expires_on='' OR expires_on>=date('now'))""",
+            (status, user, data["id"], current, status),
         )
         if not change.rowcount:
-            raise ValueError("Demande obsolète ou déjà traitée.")
+            raise ValueError("Demande obsolète, échue ou déjà traitée.")
         if status == "accepted":
             db.execute(
                 "UPDATE versions SET status='stale', decided=CURRENT_TIMESTAMP WHERE status='pending'"
@@ -622,6 +697,7 @@ def create_app(filename, origin, demo=False):
                     in (
                         "propose",
                         "decide",
+                        "record_deployment",
                         "logout",
                         "save_equipment",
                         "save_tls_config",

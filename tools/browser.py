@@ -305,6 +305,7 @@ def check():
                 ("Paris → Nantes", "Flux livré", "#carte"),
                 ("Inter-VSYS", "Flux refusé", "#carte/vsys-refus"),
                 ("BIG-IP TLS", "Échec TLS côté serveur", "#carte/tls"),
+                ("HA · Refus", "Refus observé sur FW-HA-B", "#carte/ha-refus"),
             ):
                 page.get_by_role("button", name=name, exact=True).click()
                 page.locator(".tour-actions button").click()
@@ -406,6 +407,12 @@ def check():
                 navigate(page, "Connexion")
                 page.locator("#logout").wait_for()
                 if role == "admin":
+                    navigate(page, "Revue des accès")
+                    page.locator("#access-period [name=days]").fill("30")
+                    navigate(page, "Actualiser la revue")
+                    page.locator('#access-period [value="30"]').wait_for()
+                    assert "inventory_manager" in page.locator("dialog").inner_text()
+                    navigate(page, "Fermer")
                     page.locator("#registry-open").click()
                     navigate(page, "Fermer")
                     navigate(page, "Cartographie")
@@ -458,6 +465,7 @@ def check():
                     )
                     page.locator("[name=note]").fill("Essai")
                     page.locator("dialog [name=ticket]").fill("CHG-2027/41")
+                    page.locator("dialog [name=expires_on]").fill("2099-12-31")
                     navigate(page, "Préparer la comparaison")
                     page.locator("dialog #save").wait_for()
                     assert "Ticket · CHG-2027/41" in page.locator("dialog").inner_text()
@@ -470,6 +478,12 @@ def check():
                     assert "Ticket · CHG-2027/41" in page.locator("dialog").inner_text()
                     page.locator("[data-status=accepted]").click()
                     page.get_by_role("heading", name="Journal", exact=True).wait_for()
+                    page.locator("[data-review='2']").click()
+                    assert "2099-12-31" in page.locator("dialog").inner_text()
+                    page.locator("#deployment [name=reference]").fill("DEP-41")
+                    navigate(page, "Ajouter le justificatif")
+                    page.locator("dialog").get_by_text("DEP-41", exact=False).wait_for()
+                    navigate(page, "Fermer")
                 else:
                     assert page.locator("#registry-count").inner_text() == "1"
                     page.locator("#scope-site").select_option("Recette")

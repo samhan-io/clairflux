@@ -110,18 +110,39 @@ def snapshot():
 
 
 def tour(data):
-    """Limiter l'aperçu d'accueil aux trois chemins de la démo publique."""
+    """Construire les aperçus d'accueil à partir de la démo publique."""
     examples = []
     for label, anchor in (
         ("Paris → Nantes · 2 pare-feu", ""),
         ("Inter-VSYS · Admin refusé", "/vsys-refus"),
         ("TLS · Certificat serveur expiré", "/tls"),
+        ("HA · Refus fictif", "/ha-refus"),
     ):
         trace = data["samples"][label]
         hops = trace["hops"]
         start = hops[0]["input"]
         steps = [["Départ · TCP 443", f"{start['src']} → {start['dst']}"]]
-        if anchor == "/tls":
+        if anchor == "/ha-refus":
+            # Un aller et un retour parmi les branches ECMP, avec refus relevé.
+            branches = data["alternatives"][label]["paths"]
+            pairs = [
+                (branch, reply)
+                for branch in branches
+                for reply in branch["return_paths"]["paths"]
+                if reply["stateful"]["status"] == "blocked"
+            ]
+            if not pairs:
+                raise ValueError("Le scénario HA n'a plus de refus observé.")
+            branch, reply = pairs[0]
+            check = next(
+                c for c in reply["stateful"]["checks"] if c["status"] == "blocked"
+            )
+            steps.append(
+                ["Un aller possible", " → ".join(h["device"] for h in branch["hops"])]
+            )
+            steps.append(["Retour simulé", " → ".join(reply["observed"])])
+            verdict = "Refus observé sur " + check["device"]
+        elif anchor == "/tls":
             steps.append(["Routage", " → ".join(h["device"] for h in hops[:-1])])
             steps.append(
                 [

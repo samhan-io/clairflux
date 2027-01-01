@@ -356,7 +356,10 @@ def submit_change(
             }
 
         for row in db.execute(
-            "SELECT id,rules,topology FROM versions WHERE status='pending' AND base=?",
+            # Une proposition issue d'une collecte n'a pas d'échéance. Ne pas
+            # la confondre avec une exception temporaire, éventuellement échue.
+            """SELECT id,rules,topology FROM versions
+               WHERE status='pending' AND base=? AND expires_on=''""",
             (base,),
         ):
             if json.loads(row["rules"]) == target and signature(

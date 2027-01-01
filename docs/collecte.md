@@ -54,3 +54,5 @@ Vérification locale avec python -m unittest -v test_collect. Les [tests](../tes
 ## Historique des collectes de configuration
 
 Les collectes qui passent par `collect.submit_change` inscrivent dans le journal local un événement avec l’heure UTC, le compte et l’équipement. `collection-created` indique une proposition créée, `collection-pending` une proposition équivalente déjà en attente et `collection-unchanged` une projection inchangée. Ces événements sont enregistrés dans la transaction de comparaison. La [revue des accès](exploitation.md) les reconnaît comme preuves d’activité du compte de collecte. Ils ne prouvent ni un déploiement ni une collecte exhaustive. Un échec avant la comparaison n’alimente pas cet historique.
+
+Dans **Équipements → Historique**, ouvrir **Collectes de configuration** pour afficher les vingt dernières comparaisons enregistrées avec cet identifiant et leur ancienneté à l’ouverture. Elles peuvent concerner une ancienne révision de fiche. Un résultat sans écart ne vaut que pour la projection comparée. Une demande temporaire en attente ne remplace pas une nouvelle proposition de collecte sans échéance.

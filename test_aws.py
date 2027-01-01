@@ -134,6 +134,25 @@ class EC2(unittest.TestCase):
             self.assertNotIn("secret-test", str(error.exception))
             self.assertEqual(ec2.close.call_count, 2)
 
+    def test_sdk_uses_bounded_trusted_endpoint(self):
+        sdk, config = Mock(), Mock()
+        ec2 = sdk.client.return_value
+        ec2.describe_security_groups.return_value = self.response
+        with patch.dict(
+            "sys.modules", {"boto3": sdk, "botocore": Mock(), "botocore.config": config}
+        ):
+            aws.fetch(self.client, self.opts)
+        config.Config.assert_called_once_with(
+            connect_timeout=5,
+            read_timeout=15,
+            retries={"total_max_attempts": 1},
+            ignore_configured_endpoint_urls=True,
+        )
+        ec2.describe_security_groups.assert_called_once_with(
+            GroupIds=[self.opts["group_id"]]
+        )
+        ec2.close.assert_called_once_with()
+
     def test_missing_sdk(self):
         with (
             patch.dict("sys.modules", {"boto3": None}),

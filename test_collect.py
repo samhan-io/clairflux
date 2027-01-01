@@ -72,6 +72,20 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(account["evidence_type"], "collection-unchanged")
         self.assertEqual(account["activity"], "recent")
 
+    def test_temporary_proposal_is_not_a_permanent_match(self):
+        args = (self.db, "svc-test", "fortigate", "lab", self.text)
+        first = collect.submit(*args)
+        with closing(app.connect(self.db)) as db, db:
+            db.execute(
+                "UPDATE versions SET expires_on='2099-12-31' WHERE id=?", (first["id"],)
+            )
+        second = collect.submit(*args)
+        self.assertEqual(second["status"], "created")
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(
+            collect.submit(*args), {"status": "pending", "id": second["id"]}
+        )
+
     def test_refusals(self):
         with self.assertRaises(PermissionError):
             collect.submit(self.db, "svc-absent", "fortigate", "lab", self.text)

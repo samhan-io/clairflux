@@ -22,11 +22,11 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 - **OPS-01** · [Mémoire et seuils HTTP, collecte syslog simultanée aux écritures, historiques et chemins multiples](docs/charge.md). Définir les objectifs de production sur machine cible.
 - **LAB-01 et FGT-01** · [Plans des quatre paires](test_appliances_roadmap.py) et [ordre des traductions IPv4 et IPv6](docs/fortigate-scenarios.md) vérifiés hors équipement.
 - **PAN-01 et SNS-01** · [Couches Panorama visibles](docs/api-panos.md) et [lignes SERVERD non reconnues](docs/api-stormshield.md) refusées dans les cas testés sur réponses synthétiques.
-- **NET-02 et CHG-02** · [Comparaison aller-retour d’une demande à sa base et référence facultative de ticket](docs/comparer-chemins.md). L’expiration des exceptions et la preuve de déploiement restent ouvertes.
-- **AUD-02** · [Rapprochement de compteurs horodatés avec un export de règles](docs/revue-compteurs.md). La revue des groupes inutilisés reste ouverte.
+- **NET-02 et CHG-02** · [Comparaison aller-retour d’une demande à sa base et référence facultative de ticket](docs/comparer-chemins.md). [Échéance des exceptions et justificatifs déclaratifs](docs/comparer-chemins.md). La vérification externe du déploiement reste ouverte.
+- **AUD-02** · [Rapprochement de compteurs horodatés avec un export de règles](docs/revue-compteurs.md). [Revue des références directes et indirectes](docs/revue-objets.md) sur extraits FortiGate IPv4.
 - **HA-02** · La carte distingue [santé du cluster, synchronisation de configuration et état des sessions](docs/collecte-ha.md). Les collectes automatiques BIG-IP et SNS restent ouvertes.
-- **COL-02 et IAM-02** · Les [collectes de configuration](docs/collecte.md) alimentent la revue des accès même sans nouvelle proposition.
-- **IAM-02** · [Revue locale des accès](docs/exploitation.md) à la demande. Les droits par site et les groupes AD restent à traiter.
+- **COL-02 et IAM-02** · Les [collectes de configuration](docs/collecte.md) alimentent la revue des accès et les vingt dernières comparaisons sont visibles depuis la fiche.
+- **IAM-02** · [Revue des accès en console ou dans l’interface administrateur](docs/exploitation.md) à la demande. Les droits par site et les groupes AD restent à traiter.
 - **TLS-03 et COL-02** · [SNI générique et détection de chaîne héritée](docs/bigip-tls.md) et [dernière lecture automatique réussie](docs/f5-tls-events.md) pour BIG-IP. La priorité réelle des profils reste à vérifier sur TMOS.
 - **DB-01 et SEC-01** · [Restauration coordonnée, arrêt, renouvellement du certificat et rotation du mot de passe](docs/registre-postgresql.md) sur boucle locale. [Coffre BIG-IP restauré séparément](docs/f5-tls-events.md) avec transport simulé. Les essais distants et la revue indépendante restent ouverts.
 - **HA-01 et HA-02** · [Matrice synthétique](test_ha_matrix.py) sur les preuves de session en retour asymétrique. Les relevés en basculement réel restent à effectuer.
@@ -60,6 +60,8 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 - [ ] **AUD-02** Étendre la revue des objets et groupes inutilisés, corréler les compteurs d’utilisation et joindre des preuves horodatées aux contrôles. Ne jamais déduire une absence d’usage d’un compteur indisponible.
 
 ## P2 · Couverture multiconstructeur
+
+L’[import Check Point](docs/checkpoint-dictionnaire.md) accepte maintenant les dictionnaires IPv4 et les groupes imbriqués. Le [client AWS](docs/api-aws.md) est testé sur SDK simulé. Ces essais ne qualifient aucun équipement.
 
 - [ ] Étendre Check Point aux couches imbriquées, dictionnaires et routes Gaia. Qualifier les variantes CSV et les exports incomplets.
 - [ ] Compléter routeurs, commutateurs L3 et répartiteurs, notamment les tables de transfert et la segmentation.

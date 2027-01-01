@@ -1,0 +1,112 @@
+{
+  "uid": "layer",
+  "name": "Network",
+  "from": 1,
+  "to": 1,
+  "total": 1,
+  "rulebase": [
+    {
+      "type": "access-section",
+      "name": "Test",
+      "rulebase": [
+        {
+          "type": "access-rule",
+          "uid": "r1",
+          "rule-number": 1,
+          "source": [
+            "company"
+          ],
+          "destination": [
+            "a"
+          ],
+          "service": [
+            "services"
+          ],
+          "source-negate": false,
+          "destination-negate": false,
+          "service-negate": false,
+          "action": "x",
+          "track": {
+            "type": "l"
+          },
+          "enabled": true,
+          "time": [
+            "a"
+          ],
+          "vpn": [
+            "a"
+          ],
+          "install-on": [
+            "t"
+          ]
+        }
+      ]
+    }
+  ],
+  "objects-dictionary": [
+    {
+      "uid": "a",
+      "name": "Any",
+      "type": "CpmiAnyObject"
+    },
+    {
+      "uid": "h",
+      "type": "host",
+      "ipv4-address": "192.0.2.1"
+    },
+    {
+      "uid": "s",
+      "type": "service-tcp",
+      "port": "443"
+    },
+    {
+      "uid": "x",
+      "type": "RulebaseAction",
+      "name": "Accept"
+    },
+    {
+      "uid": "l",
+      "type": "Track",
+      "name": "Log"
+    },
+    {
+      "uid": "t",
+      "type": "Global",
+      "name": "Policy Targets"
+    },
+    {
+      "type": "host",
+      "uid": "h2",
+      "ipv4-address": "192.0.2.2"
+    },
+    {
+      "type": "group",
+      "uid": "office",
+      "members": [
+        "h",
+        "h2"
+      ]
+    },
+    {
+      "type": "group",
+      "uid": "company",
+      "members": [
+        "office",
+        "h"
+      ]
+    },
+    {
+      "type": "service-udp",
+      "uid": "dns",
+      "port": "53"
+    },
+    {
+      "type": "service-group",
+      "uid": "services",
+      "members": [
+        "dns",
+        "s"
+      ]
+    }
+  ]
+}
