@@ -109,6 +109,35 @@ class WatchTests(unittest.TestCase):
         self.assertEqual(self.poll(log(signal("verify_client"))), 1)
         self.assertIn("client mTLS", self.feed()[0]["reason"])
 
+    def test_rotation_reused_snat_under_load(self):
+        # Des milliers de clients partagent le même tuple côté serveur.
+        # Le fichier suivant ne doit pas faire oublier les autres candidats.
+        data = log(
+            *(signal("bind", 0).replace("51234", str(p)) for p in range(30000, 33000))
+        )
+        self.assertEqual(self.poll(data), 3000)
+        self.args.syslog.rename(self.args.syslog.with_suffix(".old"))
+        self.assertEqual(self.poll(log(signal(), failure(BACK))), 2)
+        (event,) = self.feed()
+        self.assertTrue(event["ambiguous"])
+        self.assertFalse(event["side"])
+        self.assertNotIn("tls", self.trace())
+
+    def test_signal_window_and_conflicting_codes(self):
+        self.poll(log(signal(), signal(code=23), signal(code=18), failure(BACK)))
+        self.assertIn("contradictoires", self.feed()[0]["reason"])
+        with self.db:
+            self.db.execute("""UPDATE tls_events SET stamp=(
+                                 SELECT stamp FROM tls_events
+                                 WHERE json_extract(payload,'$.front') IS NULL
+                               )-10
+                               WHERE json_extract(payload,'$.front') IS NOT NULL""")
+        self.assertEqual(self.feed()[0]["side"], "server")
+        with self.db:
+            self.db.execute("""UPDATE tls_events SET stamp=stamp-1
+                               WHERE json_extract(payload,'$.front') IS NOT NULL""")
+        self.assertFalse(self.feed()[0]["side"])
+
     def test_api_snat(self):
         self.args.syslog = None
         with patch("tls_watch.Client") as client:

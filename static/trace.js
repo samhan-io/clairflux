@@ -2,6 +2,11 @@
 
 "use strict";
 
+// Une échéance proche est signalée uniquement quand le diagnostic la confirme.
+function tlsExpiryNotice(leg) {
+  return leg?.expires_soon === true ? "Certificat bientôt expiré · 30 jours ou moins" : "";
+}
+
 // Références métier indépendantes de la clé de comparaison locale.
 function ruleReference(rule) {
   if (!rule?.id) return "Refus implicite";
@@ -498,6 +503,7 @@ function drawTrace(
                 : "Non établi",
           );
           if (leg.expired) line("Certificat expiré", true);
+          if (tlsExpiryNotice(leg)) line(tlsExpiryNotice(leg), true);
           if (leg.status === "blocked") line(leg.alert, true);
         }
       }

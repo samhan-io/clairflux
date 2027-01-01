@@ -8,6 +8,7 @@ import engine
 import tls_events
 
 MAX_AGE = timedelta(minutes=5)
+EXPIRY_WARNING_WINDOW = timedelta(days=30)
 VALIDATION = ("strict", "ignore", "unknown")
 HANDSHAKES = ("success", "failed", "unknown")
 FIELDS = {
@@ -187,35 +188,39 @@ def read(db, version, sni=""):
 
 
 def _diagnose_leg(leg, now, fresh):
-    def report(status, message, expired=None):
-        return {**leg, "status": status, "message": message, "expired": expired}
+    remaining = None
+    if fresh and leg["enabled"] is not False and leg["expires_at"]:
+        remaining = datetime.fromisoformat(leg["expires_at"]) - now
+    # L'échéance reste distincte de l'état de la négociation sur ce segment.
+    expired = None if remaining is None else remaining <= timedelta(0)
+    expires_soon = (
+        None if remaining is None else timedelta(0) < remaining <= EXPIRY_WARNING_WINDOW
+    )
+
+    def report(status, message):
+        return {
+            **leg,
+            "status": status,
+            "message": message,
+            "expired": expired,
+            "expires_soon": expires_soon,
+        }
 
     if not fresh:
         return report("unknown", "Relevé TLS obsolète ou daté dans le futur.")
     if leg["enabled"] is False:
         return report("skipped", "TLS désactivé sur ce segment lors du relevé.")
-    expired = (
-        datetime.fromisoformat(leg["expires_at"]) <= now if leg["expires_at"] else None
-    )
     if leg["handshake"] == "failed":
         if leg["alert"]:
-            return report(
-                "blocked", "Échec de négociation TLS observé sur ce segment.", expired
-            )
-        return report(
-            "unknown", "Échec signalé sans alerte TLS pour l'étayer.", expired
-        )
+            return report("blocked", "Échec de négociation TLS observé sur ce segment.")
+        return report("unknown", "Échec signalé sans alerte TLS pour l'étayer.")
     if expired:
-        return report("risk", "Certificat expiré. Aucun blocage TLS observé.", expired)
+        return report("risk", "Certificat expiré. Aucun blocage TLS observé.")
     if leg["handshake"] == "success":
-        return report("observed", "Négociation TLS réussie lors du relevé.", expired)
+        return report("observed", "Négociation TLS réussie lors du relevé.")
     if leg["enabled"] is True and expired is False:
-        return report(
-            "clear", "Échéance non dépassée. Négociation non observée.", expired
-        )
-    return report(
-        "unknown", "Informations insuffisantes pour évaluer ce segment.", expired
-    )
+        return report("clear", "Échéance non dépassée. Négociation non observée.")
+    return report("unknown", "Informations insuffisantes pour évaluer ce segment.")
 
 
 def diagnose(raw, now=None):
@@ -228,7 +233,9 @@ def diagnose(raw, now=None):
     server = _diagnose_leg(row["server"], now, fresh)
     if client["status"] == "blocked":
         server.update(
-            status="skipped", message="Segment non atteint dans cette séquence."
+            status="skipped",
+            message="Segment non atteint dans cette séquence.",
+            expires_soon=None,
         )
     statuses = {client["status"], server["status"]}
     blocked_at = ""
@@ -238,6 +245,8 @@ def diagnose(raw, now=None):
         message = "Un échec de négociation TLS a été observé."
     elif "risk" in statuses:
         status, message = "risk", "Un certificat expiré a été relevé."
+    elif client["expires_soon"] or server["expires_soon"]:
+        status, message = "risk", "Un certificat arrive bientôt à échéance."
     elif "unknown" in statuses or statuses == {"skipped"}:
         status, message = "unknown", "Le comportement TLS n’est pas établi."
     elif "observed" in statuses:
@@ -450,6 +459,7 @@ def _automatic(candidates, virtual, sni):
             "cert": "",
             "expires_at": "",
             "expired": None,
+            "expires_soon": None,
             "alert": item["code"] if failed else "",
             "handshake": "failed" if failed else "unknown",
             "status": "blocked" if failed else "unknown",

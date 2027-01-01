@@ -28,13 +28,14 @@ jobs:
       - run: node --check static/trace.js
       - run: node --check static/overview.js
       - run: python build_demo.py
-      - run: python -m lab.load --quick
+      - run: python -m lab.load --quick --mixed
       - name: Parcours Chromium
         if: runner.os == 'Linux'
         run: |
           python -m pip install playwright==1.66.1
           python -m playwright install --with-deps chromium
           python tools/browser.py
+          python -m tools.test_tls_expiry_ui
       - name: Tester le conteneur
         if: runner.os == 'Linux'
         env:

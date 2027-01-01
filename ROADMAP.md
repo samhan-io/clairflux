@@ -15,6 +15,13 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 | BIG-IP TLS | Profils Client SSL et Server SSL, SNI, échéances, analyse par membre et [alertes LTM automatiques](docs/f5-tls-events.md). | [Protocole de validation](docs/bigip-tls.md). Réponses iControl simulées et essais TLS locaux. |
 | Revue | Alertes, doublons, règles masquées, changements, tableau de bord, export de revue NIST. | [Périmètre du rapport](COMPLIANCE.md). Aucune certification. |
 
+## Avancées locales en cours de validation
+
+- **F5-01 et TLS-03** · [Préavis de 30 jours](docs/bigip-tls.md), [rotation et réutilisation de ports sur données synthétiques](test_tls_watch.py). Il reste à comparer avec les événements TMOS réels.
+- **IAM-01 et OPS-01** · [Cinq rôles et sept opérations](test_role_matrix.py) après authentification, [charge mixte locale](docs/charge.md). Les essais AD, la collecte simultanée et la mesure mémoire restent ouverts.
+- **NET-02 et CHG-02** · [Comparaison hors ligne des chemins aller](docs/comparer-chemins.md). Le retour et le rattachement aux demandes restent à traiter.
+- **P2** · [Fiches générées depuis le catalogue](docs/catalogue.md). Les capacités et qualifications qui ne figurent pas dans la source restent à renseigner.
+
 ## P0 · Conditions à satisfaire avant qualification en production
 
 | Référence | Travail restant | Critère de clôture |
@@ -34,7 +41,7 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 
 - [x] **TLS-02** Corréler les échecs BIG-IP 01260013 aux flux TCP par API ou syslog. [Limites et procédure](docs/f5-tls-events.md).
 - [x] **TLS-04** Configurer et arrêter la collecte automatique depuis la fiche BIG-IP, conserver le réglage et consulter le dernier état.
-- [ ] **TLS-03** Qualifier les formats par version TMOS sur appliance, tester les rotations sous charge et les réutilisations de ports. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7. Ajouter les alertes avant échéance.
+- [ ] **TLS-03** Qualifier les formats par version TMOS sur appliance, tester les rotations sous charge et les réutilisations de ports sur équipement. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7.
 - [ ] **NET-02** Étendre les décisions par zones, applications, VRF, PBR et routes apprises. Identifier les ambiguïtés de ports, bindings CGNAT et traductions intercontextes. Comparer les chemins avant et après changement.
 - [ ] **HA-02** Automatiser les relevés de synchronisation et de sessions BIG-IP et SNS. Distinguer santé du cluster, synchronisation de configuration et état de session.
 - [ ] **COL-02** Étendre les pilotes SSH et API, suivre dernière réussite, erreurs et ancienneté, planifier la collecte et historiser les écarts détectés. Séparer configuration déclarée et état effectif.

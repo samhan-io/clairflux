@@ -173,7 +173,10 @@ def recent(db, base, topology):
             vips[device, (v["vip"], v["port"], rd)] = {
                 (m["ip"], m["port"], m.get("route_domain", rd)) for m in v["members"]
             }
-    signals = defaultdict(list)
+    # Une réutilisation intensive du même port ne doit pas imposer un
+    # parcours de tout l'historique pour chaque échec. Deux associations
+    # distinctes suffisent à prouver l'ambiguïté, deux codes le conflit.
+    signals = defaultdict(dict)
     failures = []
     end = int(datetime.now(UTC).timestamp())
     for dev, rev, ref, stamp, raw in db.execute(
@@ -187,9 +190,12 @@ def recent(db, base, topology):
         if "front" in row:
             front = tuple(map(tuple, row["front"]))
             back = tuple(map(tuple, row["back"]))
-            signals[dev, _wire(back or front)].append(
-                (stamp, front, back, row["verify"])
-            )
+            bucket = signals[dev, _wire(back or front), stamp]
+            key = front, back
+            if key in bucket or len(bucket) < 2:
+                codes = bucket.setdefault(key, set())
+                if row["verify"] and len(codes) < 2:
+                    codes.add(row["verify"])
         else:
             failures.append((dev, ref, stamp, row))
     result = []
@@ -204,13 +210,14 @@ def recent(db, base, topology):
             if (dev, front[1]) in vips and front[0][2] == front[1][2]
         }
         evidence = defaultdict(set)
-        for t, front, back, code in signals.get((dev, _wire(pair)), ()):
-            if abs(t - stamp) > SKEW:
-                continue
-            if back:
-                choices.add((front, back))
-            if code:
-                evidence[front, back].add(code)
+        wire = _wire(pair)
+        for t in range(stamp - SKEW, stamp + SKEW + 1):
+            for key, codes in signals.get((dev, wire, t), {}).items():
+                if key[1]:
+                    choices.add(key)
+                evidence[key].update(codes)
+            if len(choices) > 1:
+                break
         item = dict(
             row,
             device=dev,

@@ -35,3 +35,9 @@ En mode court, chaque scénario fournit au plus douze valeurs. Le p95 coïncide 
 ## Exécution locale du 29 décembre 2026
 
 [Mesures ClairFlux](charge-resultats.json), Python 3.14.11 et Waitress 3.0.2 avec six threads, 1 000 règles. Trois opérations × 20 répétitions × (1 + 4 + 12 utilisateurs) donnent 1 020 requêtes, aucune erreur mesurée. À 12 utilisateurs, p95 de 105,22 ms pour state, 34,21 ms pour trace et 35,73 ms pour simulate. Des avertissements de mise en file d’attente ont été observés. Cet essai ponctuel ne fixe aucun objectif de disponibilité.
+
+## Lectures et écritures simultanées
+
+Exécuter `python -m lab.load --mixed` pour ajouter aux séries précédentes douze lecteurs répartis à parts égales entre état avec historique, tracé et simulation, et un rédacteur. Chaque participant effectue vingt requêtes après une barrière commune. Le rédacteur propose une topologie sans routes dans la base temporaire. Aucune demande n’est approuvée. La version active reste la première. Le p95 agrège les quatre opérations réussies, au rang supérieur. Utiliser `--quick --mixed` pour un passage par utilisateur.
+
+Mesure locale ClairFlux du 31 décembre 2026 avec [lab/load.py](../lab/load.py) sous Windows AMD64, 24 processeurs logiques, Python 3.14.11, Waitress 3.0.2, six threads et 1 000 règles. Sur les 260 appels mixtes, aucune erreur, 192,44 succès/s, p95 de 88,77 ms et maximum de 135,34 ms. Les journaux Waitress signalent des mises en file d’attente. Ce passage unique ne fixe aucun seuil de production. Il ne mesure ni la mémoire ni les collectes simultanées ni les chemins multiples.

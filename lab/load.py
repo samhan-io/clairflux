@@ -5,6 +5,7 @@ import argparse
 import json
 import logging
 import multiprocessing
+import os
 import platform
 import secrets
 import socket
@@ -76,7 +77,8 @@ def seed(file, accounts):
             (app.encode(rules), app.encode(topology)),
         )
         for user, password in accounts:
-            identity.provision(db, user, "viewer", password=password)
+            role = "editor" if user == "writer" else "viewer"
+            identity.provision(db, user, role, password=password)
 
 
 def serve(file, accounts, pipe):
@@ -132,11 +134,27 @@ def login(port, user, password):
 def sample(port, route, session):
     user, cookie = session
     try:
-        error, data, _ = post(port, route, {} if route == "state" else FLOW, cookie)
+        body = {} if route == "state" else FLOW
+        if route == "propose":
+            # Proposition non approuvée. La base active reste identique pour les lecteurs.
+            body = {
+                "base": 1,
+                "kind": "topology",
+                "note": "Essai de charge",
+                "text": json.dumps({"devices": ["lab"], "nat": [], "routes": []}),
+            }
+        error, data, _ = post(port, route, body, cookie)
         if error:
             return error
-        if route == "state":
-            valid = data["user"] == user and len(data["rules"]) == 1000
+        if route == "propose":
+            valid = data["id"] > 1
+        elif route == "state":
+            valid = (
+                data["user"] == user
+                and len(data["rules"]) == 1000
+                and data["current"] == 1
+                and bool(data["history"])
+            )
         elif route == "trace":
             valid = data["status"] == "delivered"
         else:
@@ -151,17 +169,26 @@ def measure(port, route, sessions, repeats):
     n = len(sessions)
     barrier = Barrier(n + 1)
 
-    def worker(session):
+    def worker(index, session):
         results = []
+        operation = route
+        if route == "mixed":
+            operation = (
+                "propose"
+                if index == 0
+                else ("state", "trace", "simulate")[(index - 1) % 3]
+            )
         barrier.wait()
         for _ in range(repeats):
             start = perf_counter()
-            error = sample(port, route, session)
+            error = sample(port, operation, session)
+            if error and route == "mixed":
+                error = f"{operation}:{error}"
             results.append((start, perf_counter(), error))
         return results
 
     with ThreadPoolExecutor(max_workers=n) as pool:
-        futures = [pool.submit(worker, s) for s in sessions]
+        futures = [pool.submit(worker, i, s) for i, s in enumerate(sessions)]
         barrier.wait()
         results = [row for f in futures for row in f.result()]
     seconds = max(r[1] for r in results) - min(r[0] for r in results)
@@ -187,9 +214,11 @@ def measure(port, route, sessions, repeats):
     }
 
 
-def run(repeats):
+def run(repeats, mixed=False):
     ctx = multiprocessing.get_context("spawn")
     accounts = [(f"viewer{i}", secrets.token_urlsafe(24)) for i in range(max(LEVELS))]
+    if mixed:
+        accounts.append(("writer", secrets.token_urlsafe(24)))
     with tempfile.TemporaryDirectory() as tmp:
         parent, child = ctx.Pipe()
         server = ctx.Process(
@@ -207,6 +236,10 @@ def run(repeats):
                 for n in LEVELS
                 for route in ("state", "trace", "simulate")
             ]
+            if mixed:
+                results.append(
+                    measure(port, "mixed", [sessions[-1], *sessions[:-1]], repeats)
+                )
         finally:
             if server.is_alive():
                 parent.send("stop")
@@ -219,6 +252,9 @@ def run(repeats):
             raise RuntimeError("Arrêt anormal du laboratoire.")
     return {
         "python": platform.python_version(),
+        "system": platform.system(),
+        "architecture": platform.machine(),
+        "logical_cpus": os.cpu_count(),
         "waitress": version("waitress"),
         "threads": THREADS,
         "rules": 1000,
@@ -234,6 +270,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Un appel par utilisateur et par scénario au lieu de 20.",
     )
-    report = run(1 if parser.parse_args().quick else 20)
+    parser.add_argument(
+        "--mixed",
+        action="store_true",
+        help="Ajouter un rédacteur concurrent aux lecteurs.",
+    )
+    args = parser.parse_args()
+    report = run(1 if args.quick else 20, args.mixed)
     print(json.dumps(report, indent=2))
     raise SystemExit(int(any(row["errors"] for row in report["results"])))

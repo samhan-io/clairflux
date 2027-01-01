@@ -1,5 +1,11 @@
 # Nouveautés
 
+## En préparation
+
+- La carte signale les [certificats à renouveler sous 30 jours](docs/bigip-tls.md) sur chaque segment BIG-IP. La recherche des signaux LTM est bornée en cas de réutilisation intensive des ports.
+- [Comparaison des chemins aller](docs/comparer-chemins.md) entre deux jeux de règles et de routes.
+- [Catalogue de 66 profils](docs/catalogue.md), [matrice de droits](test_role_matrix.py) et [essais de charge mixte](docs/charge.md).
+
 ## 0.3.9 — Bêta du 31 décembre 2026
 
 - [Configuration des collectes TLS depuis la fiche BIG-IP](docs/f5-tls-events.md) pour les administrateurs, en API ou syslog. Démarrage avec le serveur, suivi des tentatives et désactivation depuis l’interface.

@@ -1119,7 +1119,7 @@ function mapping() {
               ["client", "server"]
                 .map((side) => {
                   const t = hop.tls[side];
-                  return `<p><b>${side === "client" ? "Client → VIP" : "BIG-IP → serveur"}</b> · ${esc(t.profile)} · ${esc(t.message)} ${esc(t.cert)} ${esc(t.expires_at)} ${esc(t.alert)}</p>`;
+                  return `<p><b>${side === "client" ? "Client → VIP" : "BIG-IP → serveur"}</b> · ${esc(t.profile)} · ${esc(t.message)} ${esc(t.cert)} ${esc(t.expires_at)} ${esc(t.alert)} ${esc(tlsExpiryNotice(t))}</p>`;
                 })
                 .join("")
             : ""

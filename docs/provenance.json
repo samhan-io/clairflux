@@ -69,7 +69,7 @@
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
     "reviewed": "2026-12-31",
-    "sha256": "1e6a80aec4673a314d5fd13bf800c1e92d7fd0d92069282ffc1a78a9041a5e75"
+    "sha256": "657a14983d48eb7f3defd52f726dbfc8e97095ae18f8f34c8dc552f8a3b00d77"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
@@ -87,7 +87,7 @@
     "license": "GPL-3.0-only",
     "origin": "Interactions de la carte ClairFlux et diagnostic par segment TLS",
     "reviewed": "2026-12-31",
-    "sha256": "0cbc3836a6bdd882d0efd1cb8e16648e0b2cd37bfa331a53403eed43e6b6e04f"
+    "sha256": "8f6b1d43c6abaf793ea78f7a3e30be549c93f707c6c9bb39cd0f60e367398efa"
   },
   "static/overview.js": {
     "license": "GPL-3.0-only",
@@ -111,7 +111,7 @@
     "license": "GPL-3.0-only",
     "origin": "Cartes de parcours, contextes logiques et étapes du traitement TLS",
     "reviewed": "2026-12-31",
-    "sha256": "4cdd46d8be1a6e449eddbe8a9dbae63e84a4ac17bf8b59d288eedc1541e8b00f"
+    "sha256": "35ff6d61db21ea736f27d2633926d09637ed058bf85a11d6e3de4ca0a5c2a739"
   },
   "tools/catalog.html": {
     "license": "GPL-3.0-only",

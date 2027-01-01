@@ -211,6 +211,7 @@ function mountMap(form, nodes, edges, renderPath) {
           return `<article data-tls-side="${key}" data-verdict="${s.status}"><b>${esc(title)}</b> · ${mode}
         <p>${esc(s.profile || "Profil inconnu")} · SNI ${esc(s.sni || "non renseigné")}</p>
         <p>${esc(s.cert || "Certificat non relevé")} · <b>${esc(when)}</b></p>
+        ${tlsExpiryNotice(s) ? `<p data-tls-expiry-warning="true"><strong>${esc(tlsExpiryNotice(s))}</strong></p>` : ""}
         <p>${esc(s.message)} ${esc(s.alert || "")}</p>
         ${key === "server" ? "Contrôle d’expiration · " + { strict: "rejet configuré", ignore: "ignoré", unknown: "inconnu" }[s.validation] : ""}</article>`;
         };
