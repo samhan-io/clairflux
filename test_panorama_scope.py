@@ -53,7 +53,7 @@ class Scope(unittest.TestCase):
 
     def test_routes_from_another_router_cannot_be_ignored(self):
         selected = entry()
-        options = dict(virtual_router="default", gateways={"192.0.2.1": "R1"})
+        options = {"virtual_router": "default", "gateways": {"192.0.2.1": "R1"}}
         self.client.request.return_value = _response(selected)
         self.assertEqual(panroutes.fetch(self.client, options)[0]["next_hop"], "R1")
         for flags in ("AS", "S"):

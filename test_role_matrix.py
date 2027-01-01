@@ -19,12 +19,12 @@ class RoleMatrix(unittest.TestCase):
         self.addCleanup(db.close)
         roles = {"viewer", "editor", "inventory_manager", "reviewer", "admin"}
         self.assertEqual(roles, set(identity.ROLES))
-        proposal = dict(
-            base=1,
-            kind="topology",
-            note="Test",
-            text='{"devices":["lab"],"routes":[],"nat":[]}',
-        )
+        proposal = {
+            "base": 1,
+            "kind": "topology",
+            "note": "Test",
+            "text": '{"devices":["lab"],"routes":[],"nat":[]}',
+        }
         with db:
             pending = app.api(db, "propose", proposal, "author", "editor")
         target = {"id": "ADC-01"}
@@ -37,7 +37,7 @@ class RoleMatrix(unittest.TestCase):
             ("propose", proposal, {"editor", "admin"}),
             (
                 "decide",
-                dict(base=1, id=pending["id"], status="rejected"),
+                {"base": 1, "id": pending["id"], "status": "rejected"},
                 {"reviewer", "admin"},
             ),
         ]

@@ -13,13 +13,13 @@ from test_stateful import NOW, event
 
 class HAMatrix(unittest.TestCase):
     def setUp(self):
-        self.flow = dict(
-            src="192.0.2.1",
-            dst="198.51.100.8",
-            src_port=49999,
-            port=443,
-            proto="tcp",
-        )
+        self.flow = {
+            "src": "192.0.2.1",
+            "dst": "198.51.100.8",
+            "src_port": 49999,
+            "port": 443,
+            "proto": "tcp",
+        }
         topology = {
             "devices": ["A", "B", "C"],
             "routes": [
@@ -37,7 +37,7 @@ class HAMatrix(unittest.TestCase):
     def diagnose(self, observations, vendor="FortiGate", mode="active-passive"):
         source = {
             "clusters": [
-                dict(id="ha", vendor=vendor, mode=mode, members=["A", "B", "C"])
+                {"id": "ha", "vendor": vendor, "mode": mode, "members": ["A", "B", "C"]}
             ],
             "observations": observations,
         }

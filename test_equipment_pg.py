@@ -81,12 +81,12 @@ class RegistryBackend(unittest.TestCase):
                         self.assertEqual(
                             check(path)["differences"],
                             [
-                                dict(
-                                    device=CARD["id"],
-                                    first_difference=2,
-                                    events=1,
-                                    revisions=2,
-                                )
+                                {
+                                    "device": CARD["id"],
+                                    "first_difference": 2,
+                                    "events": 1,
+                                    "revisions": 2,
+                                }
                             ],
                         )
                         with self.assertRaises(ValueError):

@@ -13,19 +13,19 @@ from tempfile import TemporaryDirectory
 from tools.review_counters import MAX_BYTES, MAX_COUNTER, review
 
 NOW = datetime(2026, 12, 31, 12, tzinfo=UTC)
-RULE = dict(
-    device="FW-A",
-    id="R1",
-    src="192.0.2.0/24",
-    dst="198.51.100.0/24",
-    proto="tcp",
-    port="443",
-    action="allow",
-    enabled=True,
-    log=True,
-    owner="test",
-    origin={"vendor": "fortinet", "number": "10"},
-)
+RULE = {
+    "device": "FW-A",
+    "id": "R1",
+    "src": "192.0.2.0/24",
+    "dst": "198.51.100.0/24",
+    "proto": "tcp",
+    "port": "443",
+    "action": "allow",
+    "enabled": True,
+    "log": True,
+    "owner": "test",
+    "origin": {"vendor": "fortinet", "number": "10"},
+}
 
 
 class ReviewCountersTests(unittest.TestCase):
@@ -38,13 +38,13 @@ class ReviewCountersTests(unittest.TestCase):
         ]
         self.export = json.dumps(rules).encode()
         self.digest = hashlib.sha256(self.export).hexdigest()
-        self.item = dict(
-            device="FW-A",
-            id="R1",
-            source="relevé de recette",
-            observed_at="2026-12-31T12:15:00+01:00",
-            hits=MAX_COUNTER,
-        )
+        self.item = {
+            "device": "FW-A",
+            "id": "R1",
+            "source": "relevé de recette",
+            "observed_at": "2026-12-31T12:15:00+01:00",
+            "hits": MAX_COUNTER,
+        }
 
     def report(self, observations):
         counters = json.dumps(

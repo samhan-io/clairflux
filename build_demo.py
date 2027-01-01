@@ -145,7 +145,7 @@ def tour(data):
                 trace["status"]
             ]
         steps.append([label, verdict])
-        examples.append(dict(steps=steps, href="demo/#carte" + anchor))
+        examples.append({"steps": steps, "href": "demo/#carte" + anchor})
     return examples
 
 

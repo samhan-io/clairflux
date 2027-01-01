@@ -20,18 +20,26 @@ class TicketTests(unittest.TestCase):
         app.init(self.db)
         rules, base = app.fetch(self.db)
         rules[0]["action"] = "deny"
-        self.data = dict(
-            base=base, kind="json", text=app.encode(rules), editing=True, note="Essai"
-        )
+        self.data = {
+            "base": base,
+            "kind": "json",
+            "text": app.encode(rules),
+            "editing": True,
+            "note": "Essai",
+        }
 
     def test_reference_and_comparison_after_decision(self):
         ticket = "OPS:2027/001-A"
         with self.db:
             proposal = app.api(self.db, "propose", dict(self.data, ticket=ticket))
         self.assertEqual(app.api(self.db, "review", proposal)["ticket"], ticket)
-        flow = dict(
-            device="FW-PAR-01", src="10.10.1.5", dst="10.20.0.10", proto="tcp", port=443
-        )
+        flow = {
+            "device": "FW-PAR-01",
+            "src": "10.10.1.5",
+            "dst": "10.20.0.10",
+            "proto": "tcp",
+            "port": 443,
+        }
         for status in ("pending", "accepted"):
             with self.subTest(status=status):
                 if status == "accepted":

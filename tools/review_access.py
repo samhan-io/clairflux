@@ -67,7 +67,7 @@ def review(path, days, *, now=None):
                     evidence_type=event["action"] if event else None,
                 )
             )
-    return dict(reviewed_at=now.isoformat(), days=days, accounts=result)
+    return {"reviewed_at": now.isoformat(), "days": days, "accounts": result}
 
 
 if __name__ == "__main__":

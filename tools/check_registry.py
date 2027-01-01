@@ -33,15 +33,15 @@ def compare(events, revisions):
         for position, (event, row) in enumerate(pairs, 1):
             if event is None or row is None or row != (position, *event):
                 issues.append(
-                    dict(
-                        device=device,
-                        first_difference=position,
-                        events=len(local[device]),
-                        revisions=len(remote[device]),
-                    )
+                    {
+                        "device": device,
+                        "first_difference": position,
+                        "events": len(local[device]),
+                        "revisions": len(remote[device]),
+                    }
                 )
                 break
-    return dict(devices=len(archived), differences=issues)
+    return {"devices": len(archived), "differences": issues}
 
 
 def check(path):

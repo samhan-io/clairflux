@@ -12,9 +12,13 @@ from tools.compare_paths import compare
 
 class ComparePaths(unittest.TestCase):
     def setUp(self):
-        self.flow = dict(
-            device="A", src="192.0.2.1", dst="198.51.100.8", proto="tcp", port=443
-        )
+        self.flow = {
+            "device": "A",
+            "src": "192.0.2.1",
+            "dst": "198.51.100.8",
+            "proto": "tcp",
+            "port": 443,
+        }
         prefix = "198.51.100.0/24"
         self.topology = {
             "routes": [

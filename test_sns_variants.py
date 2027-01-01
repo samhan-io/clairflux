@@ -2,6 +2,7 @@
 """Variantes SERVERD reconnues, ordre exact et refus des lignes non normalisées."""
 
 import unittest
+
 from connectors.stormshield import fetch
 from test_api_stormshield import RULE, Session, policy
 

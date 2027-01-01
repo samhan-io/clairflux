@@ -42,7 +42,7 @@ class FortigatePipeline(unittest.TestCase):
                 nat("FG", "SNAT", translated, "snat", src=src),
             ],
         }
-        flow = dict(device="FG", src=src, dst=public, proto="tcp", port=443)
+        flow = {"device": "FG", "src": src, "dst": public, "proto": "tcp", "port": 443}
         permit = rule("FG", id="accept", src=src, dst=private, proto="tcp", port="8443")
         return topology, flow, permit, private, translated
 
@@ -76,7 +76,7 @@ class FortigatePipeline(unittest.TestCase):
                     )
 
     def test_missing_route_and_ambiguous_dnat_stop_before_policy(self):
-        topo, flow, permit, private, _ = self.scenario()
+        topo, flow, permit, _private, _ = self.scenario()
         no_route = deepcopy(topo)
         no_route["routes"] = []
         result = routing.trace(no_route, [permit], **flow)

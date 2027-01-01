@@ -13,7 +13,7 @@ OUTPUT = ROOT / "docs" / "catalogue.md"
 if not __package__:
     sys.path.insert(0, str(ROOT))
 
-from equipment_drivers import EQUIPMENT_DRIVERS, transports  # noqa: E402
+from equipment_drivers import EQUIPMENT_DRIVERS, transports
 
 # Les clés suivent les pilotes du registre. Les fiches liées décrivent
 # le sous-ensemble lu par chacun et les paramètres de collecte.

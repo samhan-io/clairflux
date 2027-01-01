@@ -96,7 +96,7 @@ def cluster(root):
             finally:
                 run(*ctl, "-l", "server.log", "start")
 
-        yield dict(host=str(root), port=port, user="lab"), outage
+        yield {"host": str(root), "port": port, "user": "lab"}, outage
     finally:
         run(*ctl, "stop")
         log = (root / "server.log").read_text()
