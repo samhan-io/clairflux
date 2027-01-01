@@ -29,8 +29,17 @@ En mode court, chacun envoie une requête par opération, soit 3 × (1 + 4 + 12)
 - `requests` compte les tentatives. `errors` et `error_types` dénombrent les échecs HTTP, réseau, de décodage ou de validation. Toute erreur mesurée donne un code de sortie non nul.
 - `seconds` couvre le premier départ jusqu’à la fin du dernier appel du scénario. `success_rps` divise les succès par cette durée avant arrondi.
 - `p50_ms`, `p95_ms` et `max_ms` portent sur les succès et incluent la réception, le décodage et la vérification des réponses. Le rang dans les durées triées est le produit du quantile par le nombre de succès, arrondi à l’entier supérieur, avec un premier rang de 1. Sans succès, les latences valent `null`.
+- `server_peak_rss_bytes` donne le pic de mémoire résidente du seul processus serveur, en octets, depuis son démarrage et jusqu’à son arrêt. Les mesures de latence et de débit excluent la préparation et les connexions aux comptes. La mémoire couvre l’ensemble du processus, y compris ces étapes. Le champ vaut `null` si la mesure est indisponible. Voir [Microsoft Learn, PROCESS_MEMORY_COUNTERS](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters), [Linux man-pages, getrusage(2)](https://man7.org/linux/man-pages/man2/getrusage.2.html) et [Apple, getrusage(2) dans les sources XNU](https://github.com/apple/darwin-xnu/blob/main/bsd/man/man2/getrusage.2).
 
-En mode court, chaque scénario fournit au plus douze valeurs. Le p95 coïncide donc avec le maximum. Pour une comparaison, répéter le mode normal sur la même machine, conserver les versions Python et Waitress indiquées dans le JSON, vérifier les journaux et comparer les mêmes scénarios. Le premier appel est inclus, sans préchauffage séparé. Client et serveur partagent les ressources de la machine. L’essai exclut le proxy, TLS, le navigateur, les équipements externes et les écritures concurrentes de politiques. Il ne permet pas de déduire une capacité de production.
+En mode court, chaque scénario fournit au plus treize valeurs. Le p95 coïncide donc avec le maximum. Pour une comparaison, répéter le mode normal sur la même machine, conserver les versions Python et Waitress indiquées dans le JSON, vérifier les journaux et comparer les mêmes scénarios. Le premier appel est inclus, sans préchauffage séparé. Client et serveur partagent les ressources de la machine. L’essai exclut le proxy, TLS, le navigateur et les équipements externes. Il ne permet pas de déduire une capacité de production.
+
+## Comparer à des seuils
+
+```console
+python -m lab.load --mixed --max-p95-ms 500 --min-success-rps 10 --max-server-rss-mib 512 > charge.json
+```
+
+Les seuils sont facultatifs. Les valeurs de la commande illustrent la syntaxe. Les seuils de latence et de débit s’appliquent à chaque ligne du rapport, avec la précision affichée dans le JSON. Le seuil de mémoire est comparé au pic global divisé par 1 048 576. L’égalité au seuil est admise. `limits` indique les seuils demandés et `limit_violations` détaille chaque mesure manquante ou hors seuil. Le code de sortie vaut 1 dès qu’une requête échoue ou qu’un seuil n’est pas satisfait. Le JSON reste disponible dans ce cas.
 
 ## Exécution locale du 29 décembre 2026
 
@@ -41,3 +50,11 @@ En mode court, chaque scénario fournit au plus douze valeurs. Le p95 coïncide 
 Exécuter `python -m lab.load --mixed` pour ajouter aux séries précédentes douze lecteurs répartis à parts égales entre état avec historique, tracé et simulation, et un rédacteur. Chaque participant effectue vingt requêtes après une barrière commune. Le rédacteur propose une topologie sans routes dans la base temporaire. Aucune demande n’est approuvée. La version active reste la première. Le p95 agrège les quatre opérations réussies, au rang supérieur. Utiliser `--quick --mixed` pour un passage par utilisateur.
 
 Mesure locale ClairFlux du 31 décembre 2026 avec [lab/load.py](../lab/load.py) sous Windows AMD64, 24 processeurs logiques, Python 3.14.11, Waitress 3.0.2, six threads et 1 000 règles. Sur les 260 appels mixtes, aucune erreur, 192,44 succès/s, p95 de 88,77 ms et maximum de 135,34 ms. Les journaux Waitress signalent des mises en file d’attente. Ce passage unique ne fixe aucun seuil de production. Il ne mesure ni la mémoire ni les collectes simultanées ni les chemins multiples.
+
+Le 1er janvier 2027, le même banc sur Windows a relevé 1 280 requêtes sans erreur et un pic de mémoire serveur de 125 722 624 octets (119,90 Mio) sur toute l’exécution. Le scénario mixte a donné 174,16 succès/s et un p95 de 103,59 ms. Waitress a signalé de la mise en file d’attente. Un passage court sous Ubuntu/WSL a aussi produit une mesure de mémoire et rejeté une limite volontairement basse de 1 Mio. [Tests des seuils](../test_lab_load.py)
+
+## Collecte et calculs concurrents sur la même base
+
+Depuis la racine, sans variable CLAIRFLUX_EQUIPMENT_DSN, exécuter `python -m lab.concurrent_load`. Ce [banc applicatif](../lab/concurrent_load.py) utilise une base SQLite temporaire et les données de démonstration. Quatre travailleurs se synchronisent au début de chacun des vingt tours. Ils importent une ligne syslog BIG-IP synthétique avec un port distinct, proposent une topologie, lisent l’état avec historique et calculent deux branches ECMP avec deux retours chacune. Chaque opération ouvre sa propre connexion. Les échecs et les compteurs finaux de demandes et d’événements déterminent le code de sortie.
+
+Mesure ClairFlux du 1er janvier 2027 sur Windows AMD64, Python 3.14.11, 24 processeurs logiques. Les 80 opérations ont réussi, avec 20 demandes en attente et 20 événements. Débit global de 80,03 opérations/s, p95 de 61,12 ms au rang supérieur et pic résident du processus de 118 534 144 octets. Le débit inclut les attentes entre tours. Les latences excluent la barrière. Ce scénario ne mesure ni le transport HTTP ni les délais d’une appliance. Les seuils de production restent à définir.

@@ -36,6 +36,8 @@ def init(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS accounts (
             name TEXT PRIMARY KEY, role TEXT NOT NULL, provider TEXT NOT NULL, password TEXT);
+        CREATE TABLE IF NOT EXISTS account_generations (
+            name TEXT PRIMARY KEY, generation INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions (
             digest TEXT PRIMARY KEY, account TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS attempts (account TEXT, stamp INTEGER);
@@ -81,6 +83,13 @@ def provision(db, name, role, provider="local", password=None):
         (name, role, provider, digest),
     )
     db.execute("DELETE FROM sessions WHERE account=?", (name,))
+    # Un compte LDAP désactivé puis réactivé peut retrouver exactement les
+    # mêmes attributs pendant un bind. Invalider aussi les connexions en cours.
+    db.execute(
+        """INSERT INTO account_generations VALUES(?,1)
+           ON CONFLICT(name) DO UPDATE SET generation=generation+1""",
+        (name,),
+    )
     event(db, "console", "account-" + role, name)
 
 
@@ -121,12 +130,38 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def _interactive(account):
+    """Appliquer la même règle à la connexion et aux anciens cookies."""
+    return (
+        account is not None
+        and account["role"] in ROLES
+        and not (
+            account["name"].startswith("svc-")
+            and account["provider"] == "local"
+            and account["role"] == "editor"
+        )
+    )
+
+
 def session(db, token):
-    return db.execute(
-        """SELECT name,role FROM sessions JOIN accounts ON account=name
-        WHERE digest=? AND expires>? AND role!='disabled'""",
+    account = db.execute(
+        """SELECT name,role,provider FROM sessions JOIN accounts ON account=name
+        WHERE digest=? AND expires>?""",
         (digest(token), time.time()),
     ).fetchone()
+    if _interactive(account):
+        return account["name"], account["role"]
+    return None
+
+
+def _interactive_account(db, name):
+    """Suivre le reprovisionnement du compte pendant la vérification externe."""
+    account = db.execute(
+        """SELECT accounts.*, generation FROM accounts
+           LEFT JOIN account_generations USING(name) WHERE name=?""",
+        (name,),
+    ).fetchone()
+    return account if _interactive(account) else None
 
 
 def login(db, data):
@@ -144,7 +179,7 @@ def login(db, data):
         db.commit()
         return None, 429
     cursor = db.execute("INSERT INTO attempts VALUES(?,?)", (name, now))
-    account = db.execute("SELECT * FROM accounts WHERE name=?", (name,)).fetchone()
+    account = _interactive_account(db, name)
     db.commit()
     valid = False
     if (
@@ -163,12 +198,7 @@ def login(db, data):
             except VerificationError:
                 pass
     db.execute("BEGIN IMMEDIATE")
-    if (
-        not valid
-        or not account
-        or account
-        != db.execute("SELECT * FROM accounts WHERE name=?", (name,)).fetchone()
-    ):
+    if not valid or not account or account != _interactive_account(db, name):
         event(db, name, "login-failed")
         db.commit()
         return None, 401

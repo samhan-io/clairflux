@@ -57,3 +57,14 @@ Suspendre les écritures sur les deux bases. Avec la même configuration Postgre
 Le code de sortie vaut 0 si les séquences concordent, 1 si elles divergent et 2 si le contrôle ne peut pas aboutir. Pour chaque fiche, l’outil rapproche l’ordre des événements de création, modification, archivage et restauration, les auteurs et la numérotation des révisions. Le journal local ne contient pas la totalité des champs ni un identifiant unique de révision. Deux modifications du même type par le même auteur peuvent donc être indiscernables. Une concordance ne valide pas le contenu des sauvegardes. En cas d’écart, examiner les historiques et les sauvegardes avant reprise. Aucune réparation automatique.
 
 Essai ClairFlux du 1er janvier 2027 sur PostgreSQL 18.7, socket Unix privé sous Ubuntu/WSL. Le [test d’intégration](../test_equipment_pg.py) contrôle la migration puis annule la transaction SQLite après validation distante. Le contrôle détecte la deuxième révision avec un seul événement local. La restauration coordonnée et la rotation distante restent à tester.
+
+## Exercice reproductible de restauration
+
+Sur Linux, utiliser un compte non privilégié avec les dépendances Python de ClairFlux, OpenSSL et les binaires serveur et client PostgreSQL de même version dans le PATH. Depuis la racine du dépôt, exécuter `python -m lab.restore`. Le [laboratoire](../lab/restore.py) crée son propre cluster temporaire dans un répertoire privé sous /tmp, avec un socket Unix pour son administration et une écoute TCP sur 127.0.0.1. Il ignore les variables de connexion PostgreSQL et ClairFlux héritées. Les identifiants, le certificat et les sauvegardes sont temporaires.
+
+1. Vérifier la migration, puis inscrire deux révisions via TCP avec contrôle du certificat. Arrêter et redémarrer PostgreSQL et vérifier le refus de lecture pendant la panne.
+2. Présenter un nom de serveur incorrect, changer le mot de passe, vérifier le refus de l’ancien secret et la reprise avec le nouveau.
+3. En l’absence d’écritures, sauvegarder SQLite par son API de sauvegarde et PostgreSQL par pg_dump. Ajouter une révision après la sauvegarde et vérifier que le journal sauvegardé ne concorde plus avec la base active.
+4. Restaurer les deux copies dans de nouvelles bases, comparer fiche et historique, vérifier l’intégrité SQLite et la concordance du journal, puis enregistrer une nouvelle révision.
+
+Exercice ClairFlux réussi le 1er janvier 2027 sous Ubuntu/WSL avec PostgreSQL 18.7. Le rejet de l’ancien mot de passe produit un échec d’authentification attendu dans le journal. Ce scénario local utilise un rôle de laboratoire et des données fictives. Il ne couvre ni une panne matérielle ni la restauration du coffre TLS ni le renouvellement des certificats d’une infrastructure distante.

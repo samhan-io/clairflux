@@ -2,6 +2,9 @@
 
 ## En préparation
 
+- Les éditeurs locaux dont le nom commence par `svc-` sont désormais réservés aux collectes. [Vérifier les comptes personnels avant mise à jour](docs/exploitation.md). Un changement du compte pendant la connexion invalide la tentative en cours.
+- [Exercice de restauration SQLite et PostgreSQL](docs/registre-postgresql.md) et [bancs de charge](docs/charge.md) avec mémoire, seuils et scénarios simultanés.
+- Vérifications hors ligne des [plans du laboratoire](test_appliances_roadmap.py) et du [traitement des flux FortiGate](docs/fortigate-scenarios.md).
 - BIG-IP rapproche les profils SNI génériques simples et affiche la [dernière lecture automatique réussie](docs/f5-tls-events.md), même après une tentative en échec.
 - [Contrôle en lecture seule](docs/registre-postgresql.md) des divergences entre le journal SQLite et les révisions PostgreSQL.
 - [Scénarios HA synthétiques](docs/collecte-ha.md) et périmètre des pilotes associés aux fiches du registre.
