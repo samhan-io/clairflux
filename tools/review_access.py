@@ -29,7 +29,8 @@ def review(path, days, *, now=None):
         changes, activity = {}, {}
         for event in db.execute("""SELECT actor,subject,action,stamp FROM events
             WHERE (actor='console' AND action GLOB 'account-*')
-               OR action IN ('login','propose','ha-snapshot-replace','tls-observation','tls-events')
+               OR action IN ('login','propose','ha-snapshot-replace','tls-observation','tls-events',
+                             'collection-created','collection-pending','collection-unchanged')
             ORDER BY id"""):
             if event["action"].startswith("account-"):
                 name = event["subject"]

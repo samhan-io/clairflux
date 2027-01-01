@@ -64,3 +64,22 @@ Les relevés contiennent des adresses et des références de session. Protéger 
 La [matrice de tests](../test_ha_matrix.py) exerce le diagnostic de retour asymétrique avec les libellés FortiGate, PAN-OS, BIG-IP et SNS et les modes actif-passif et actif-actif. Les libellés sont descriptifs. Une synchronisation active seule laisse la session inconnue, une absence explicite indique un risque et un refus retour observé indique un blocage. Ces essais ne qualifient aucun équipement ni mécanisme HA constructeur.
 
 Pour un groupe de trois membres, une observation de synchronisation ou de réplication associée à un pair autre que celui de l'aller ne démontre pas la présence de la session sur le membre du retour. Les événements futurs ou âgés de plus de cinq minutes ne contredisent pas une observation récente. Deux observations récentes contradictoires laissent le résultat inconnu.
+
+## Distinguer santé du groupe, configuration et session
+
+Le fichier de relevé accepte aussi des constats indépendants. Exemple synthétique à insérer dans la liste `observations` du groupe précédent.
+
+```json
+[
+  {"device":"FW-A","kind":"cluster_healthy","observed_at":"2027-01-01T10:00:00Z","ref":"etat-1"},
+  {"device":"FW-A","kind":"config_diverged","peer":"FW-B","observed_at":"2027-01-01T10:00:01Z","ref":"config-1"}
+]
+```
+
+- `cluster_healthy`, `cluster_degraded` et `cluster_down` décrivent le groupe tel que le membre le rapporte. Ce membre doit appartenir à un groupe déclaré. Ni pair ni flux ne sont admis.
+- `config_synced`, `config_diverged` et `config_sync_disabled` décrivent la synchronisation de configuration avec un pair du même groupe. Un pair est obligatoire et aucun flux n’est admis. Le diagnostic ne retient que le pair associé à l’aller par le tuple réseau.
+- Les signaux `sync_up`, `sync_down` et `sync_disabled` restent distincts de la configuration. Les constats de santé et de configuration ne changent ni le verdict de session ni le risque associé à une synchronisation de sessions indisponible.
+
+Dans chaque contrôle du retour, `cluster_health` et `config_sync` portent chacun leur type, leur horodatage et leur référence éventuelle. Un champ absent indique qu’aucun constat récent applicable n’est disponible. Les observations futures et celles de plus de cinq minutes sont exclues. Des constats divergents donnent `kind: conflict` pour la seule dimension concernée. Une session locale ou un refus explicite conserve son propre verdict.
+
+Ces champs sont alimentés par import de relevés. Les [tests synthétiques](../test_ha_context.py) ne valident pas la collecte automatique sur BIG-IP ou SNS.

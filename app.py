@@ -5,6 +5,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import sqlite3
 import webbrowser
 from contextlib import closing
@@ -59,6 +60,8 @@ def init(db, demo_mode=True):
         raise ValueError("Base incompatible avec ce mode de démarrage.")
     db.execute("INSERT OR IGNORE INTO instance VALUES(?)", (mode,))
     columns = {r[1] for r in db.execute("PRAGMA table_info(versions)")}
+    if "ticket" not in columns:
+        db.execute("ALTER TABLE versions ADD COLUMN ticket TEXT NOT NULL DEFAULT ''")
     for name in ("author", "decider", "topology"):
         if name not in columns:
             db.execute(f"ALTER TABLE versions ADD COLUMN {name} TEXT")
@@ -319,7 +322,7 @@ def api(db, route, data, user="demo", role="demo", cache=None):
     demo = db.execute("SELECT demo FROM versions WHERE id=?", (current,)).fetchone()[0]
     if route == "state":
         history = db.execute(
-            "SELECT id,base,status,note,created,decided,author,decider FROM versions ORDER BY id DESC"
+            "SELECT id,base,status,note,ticket,created,decided,author,decider FROM versions ORDER BY id DESC"
         )
         report, graph = (
             summary
@@ -388,12 +391,13 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         )
     if route == "review":
         row = db.execute(
-            "SELECT base FROM versions WHERE id=?", (data["id"],)
+            "SELECT base,ticket FROM versions WHERE id=?", (data["id"],)
         ).fetchone()
         target, _ = fetch(db, data["id"])
         old = fetch(db, row["base"])[0] if row["base"] else []
         audit = audit_report(target, data["id"])
         return {
+            "ticket": row["ticket"],
             "topology": topology_for(db, data["id"], target),
             "previous_topology": topology_for(db, row["base"], old),
             "report": audit,
@@ -404,6 +408,12 @@ def api(db, route, data, user="demo", role="demo", cache=None):
     if data["base"] != current:
         raise ValueError("Version modifiée. Actualisez la page.")
     if route == "propose":
+        # Référence externe opaque, jamais interprétée comme une URL.
+        ticket = data.get("ticket", "")
+        if not isinstance(ticket, str) or (
+            ticket and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,79}", ticket)
+        ):
+            raise ValueError("Référence de ticket invalide (80 caractères maximum).")
         note = data["note"].strip()
         if not 1 <= len(note) <= 180 or not note.isprintable():
             raise ValueError("Indiquez un motif de 1 à 180 caractères.")
@@ -472,8 +482,8 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         if not diff(rules, target) and updated == topology:
             raise ValueError("Aucune différence avec la version active.")
         cursor = db.execute(
-            "INSERT INTO versions(base,status,note,rules,demo,author,topology) VALUES(?,'pending',?,?,?,?,?)",
-            (current, note, encode(target), demo, user, encode(updated)),
+            "INSERT INTO versions(base,status,note,rules,demo,author,topology,ticket) VALUES(?,'pending',?,?,?,?,?,?)",
+            (current, note, encode(target), demo, user, encode(updated), ticket),
         )
         identity.event(db, user, "propose", cursor.lastrowid)
         return {"id": cursor.lastrowid}

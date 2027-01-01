@@ -23,6 +23,7 @@ class Fixture:
     secret = "fixture"
 
     def __init__(self):
+        self.calls = []
         self.rows = {
             "ltm/virtual/~Common~web": {
                 "enabled": True,
@@ -65,6 +66,7 @@ class Fixture:
         }
 
     def request(self, method, path, headers):
+        self.calls.append(path)
         assert method == "GET" and headers == {"X-F5-Auth-Token": "fixture"}
         return json.dumps(
             self.rows[path.removeprefix("/mgmt/tm/").split("?")[0]]

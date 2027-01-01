@@ -2,8 +2,8 @@
   "build_demo.py": {
     "license": "GPL-3.0-only",
     "origin": "Générateur de la démonstration sur données fictives",
-    "reviewed": "2026-12-31",
-    "sha256": "c1b6d657a4bd59c5233e3499e8e9a98858bb1484a893bd73eb3c66980e801150"
+    "reviewed": "2027-01-01",
+    "sha256": "bf6d696c84872840bb0b4a0fddd451b5477c83cbc03253179fe8a3c3312f30e4"
   },
   "docs/jauges/1.svg": {
     "license": "GPL-3.0-only",
@@ -50,8 +50,8 @@
   "site/index.html": {
     "license": "GPL-3.0-only",
     "origin": "Page de présentation de ClairFlux",
-    "reviewed": "2026-12-30",
-    "sha256": "a96ba819c139f75da1bff2dc27d457a5aad4fb5398efea6ac5b4add0fa4729dd"
+    "reviewed": "2027-01-01",
+    "sha256": "e136aa9a77a3b73d0275ba5f2149fa1a13a812085f6be51eb9be4a52240b792d"
   },
   "site/manuel/index.html": {
     "license": "GPL-3.0-only",
@@ -62,14 +62,20 @@
   "site/style.css": {
     "license": "GPL-3.0-only",
     "origin": "Styles du site ClairFlux",
-    "reviewed": "2026-12-30",
-    "sha256": "0f013d300e45bc428d19ffa0192b6746451868394722f00f5e88591c692c6628"
+    "reviewed": "2027-01-01",
+    "sha256": "1e57b3a4b74d7eae217bc1cb95ac4be461264245ee3627d0c6d5d7882325d48d"
+  },
+  "site/tour.js": {
+    "license": "GPL-3.0-only",
+    "origin": "Sélection et lecture des parcours fictifs de ClairFlux",
+    "reviewed": "2027-01-01",
+    "sha256": "c62ed6e879c40212f69bc4fd3ef251c62de6b4aa152109642744ba0ed5f06d8b"
   },
   "static/app.js": {
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
     "reviewed": "2027-01-01",
-    "sha256": "a465def985c281a286eb9dd98aa1dc5bd01aaa8bc7507ed24ee8a667183928fb"
+    "sha256": "67777df6b19bd0c2a5709d8c006cfb045f348c01daf1cee785f725b68d29962d"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
@@ -86,8 +92,8 @@
   "static/map.js": {
     "license": "GPL-3.0-only",
     "origin": "Interactions de la carte ClairFlux et diagnostic par segment TLS",
-    "reviewed": "2026-12-31",
-    "sha256": "8f6b1d43c6abaf793ea78f7a3e30be549c93f707c6c9bb39cd0f60e367398efa"
+    "reviewed": "2027-01-01",
+    "sha256": "cf532666f69b0e99a99dd4f1142c80e28fef46fc991876fa435667f37b582293"
   },
   "static/overview.js": {
     "license": "GPL-3.0-only",

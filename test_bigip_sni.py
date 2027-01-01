@@ -73,3 +73,21 @@ class GenericSNI(unittest.TestCase):
         leg = self.front("app.vip.test")
         self.assertEqual(leg["profile"], "/Common/front")
         self.assertEqual((leg["cert"], leg["expires_at"]), ("", ""))
+
+    def test_chain_flag(self):
+        for value in (True, None, "unexpected", 1, False, "false"):
+            with self.subTest(value=value):
+                self.profiles[0]["inheritCertkeychain"] = value
+                leg = self.front("app.vip.test")
+                self.assertEqual(bool(leg["cert"]), value is False or value == "false")
+
+    def test_inherited_certificate_chain_stays_unknown(self):
+        profile = self.profiles[0]
+        profile["inheritCertkeychain"] = "true"
+        # Même si une réponse synthétique expose aussi une chaîne, le marqueur
+        # d'héritage empêche de lui attribuer une échéance effective.
+        certificate = profile["certKeyChain"][0]["cert"]
+        leg = self.front("app.vip.test")
+        self.assertEqual(leg["profile"], "/Common/front")
+        self.assertEqual((leg["cert"], leg["expires_at"]), ("", ""))
+        self.assertFalse(any(certificate in path for path in self.client.calls))

@@ -599,3 +599,27 @@ p {
     font-size: 11px;
   }
 }
+
+/* Parcours interactif sur la page publique. */
+#demo { height: auto; min-width: 0; scroll-margin-top: 20px; padding: 22px; }
+.tour-options, .tour-actions { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.tour-actions { justify-content: space-between; margin-top: 16px; }
+#demo button, .tour-actions a { color: #134d43; font: 650 13px system-ui, sans-serif; }
+#demo button { border: 0; border-radius: 20px; cursor: pointer; background: transparent; padding: 9px 10px; }
+#demo button:hover { background: #ffffffa6; }
+#demo button[aria-pressed=true] { color: white; background: #12594d; }
+#demo button:focus-visible { outline: 3px solid #134d43; outline-offset: 2px; }
+#demo .pathway { height: auto; gap: 10px; margin-left: 0; }
+#demo .pathway div { min-height: 55px; align-content: center; }
+#demo .pathway div:last-child { background: #174e43; color: white; }
+#demo .pathway.stopped div:last-child { background: #873e29; }
+#demo .pathway div:last-child small { color: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  #demo .pathway div { animation: reveal-step .32s ease-out backwards; }
+  @keyframes reveal-step { from { opacity: 0; transform: translateY(6px); } }
+}
+@media (max-width: 520px) {
+  #demo { padding: 14px; }
+  #demo button { font-size: 12px; padding: 9px 6px; }
+  #demo .pathway b { overflow-wrap: anywhere; }
+}

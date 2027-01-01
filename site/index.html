@@ -9,6 +9,8 @@
     />
     <title>ClairFlux — Voir plus clair dans vos flux</title>
     <link rel="stylesheet" href="style.css" />
+    <script defer src="demo/tour.js"></script>
+    <script defer src="tour.js"></script>
   </head>
   <body>
     <header class="nav wrap">
@@ -37,8 +39,8 @@
             avant et après un changement.
           </p>
           <div class="buttons">
-            <a class="button primary" href="demo/#carte"
-              >Explorer la carte <span>↗</span></a
+            <a class="button primary" href="#demo"
+              >Essayer la démo <span>↓</span></a
             ><a class="button secondary" href="manuel/"
               >Lire la documentation <span>→</span></a
             >
@@ -47,15 +49,18 @@
             <span>◉</span> Démo interactive en lecture seule · données fictives
           </div>
         </div>
-        <div class="hero-art">
+        <div class="hero-art" id="demo" role="region" aria-label="Démo interactive">
           <div class="orbit orbit-one"></div>
           <div class="orbit orbit-two"></div>
-          <div class="art-label">TCP 443 · DEUX PARE-FEU <span>✳</span></div>
-          <div class="pathway">
-            <div><small>Source</small><b>10.10.1.5</b></div>
-            <div><small>1 · Sortie de Paris · règle 120</small><b>SNAT → 10.30.1.10</b></div>
-            <div><small>2 · Entrée à Nantes · règle 47</small><b>DNAT → 10.40.0.20</b></div>
-            <div><small>Réseau de destination</small><b>10.40.0.0/16</b></div>
+          <div class="tour-options" role="group" aria-label="Choisir un exemple fictif">
+            <button aria-pressed="true">Paris → Nantes</button>
+            <button aria-pressed="false">Inter-VSYS</button>
+            <button aria-pressed="false">BIG-IP TLS</button>
+          </div>
+          <div class="pathway" aria-live="polite" aria-atomic="true"></div>
+          <div class="tour-actions">
+            <button type="button">↻ Rejouer</button>
+            <a href="demo/#carte">Explorer la carte ↗</a>
           </div>
         </div>
       </section>

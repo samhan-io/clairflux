@@ -3,6 +3,8 @@
 
 import argparse
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import contexts
@@ -88,16 +90,38 @@ def compare(before, after, *, roundtrip=False, **flow):
     return result
 
 
+def compare_request(path, candidate, **flow):
+    """Relire les deux versions liées à la demande dans une même transaction."""
+    import app
+
+    uri = Path(path).resolve(strict=True).as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        row = db.execute(
+            "SELECT id,base,status,ticket FROM versions WHERE id=? AND base>0",
+            (candidate,),
+        ).fetchone()
+        if not row:
+            raise ValueError("Demande introuvable.")
+        snapshots = []
+        for number in (row["base"], row["id"]):
+            rules, _ = app.fetch(db, number)
+            snapshots.append((app.topology_for(db, number, rules), rules))
+    return {"request": dict(row), **compare(*snapshots, **flow)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("before", "after"):
         parser.add_argument(
             "--" + name,
-            required=True,
             nargs=2,
             type=Path,
             metavar=("TOPOLOGY", "RULES"),
         )
+    parser.add_argument("--db", type=Path)
+    parser.add_argument("--candidate", type=int)
     parser.add_argument("--device")
     parser.add_argument("--src", required=True)
     parser.add_argument("--dst", required=True)
@@ -110,15 +134,21 @@ def main():
         help="Comparer aussi les retours L3 des allers livrés.",
     )
     args = vars(parser.parse_args())
+    db, candidate = args.pop("db"), args.pop("candidate")
+    before, after = args.pop("before"), args.pop("after")
     try:
-        snapshots = [
-            [
-                json.loads(path.read_text(encoding="utf-8-sig"))
-                for path in args.pop(name)
+        if db and candidate is not None and not (before or after):
+            report = compare_request(db, candidate, **args)
+        elif before and after and not db and candidate is None:
+            snapshots = [
+                [json.loads(path.read_text(encoding="utf-8-sig")) for path in pair]
+                for pair in (before, after)
             ]
-            for name in ("before", "after")
-        ]
-        report = compare(*snapshots, **args)
+            report = compare(*snapshots, **args)
+        else:
+            parser.error("Choisir --before et --after ou --db et --candidate.")
+    except sqlite3.Error:
+        parser.error("Base de versions inaccessible ou incompatible.")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
     print(json.dumps(report, indent=2))

@@ -243,6 +243,11 @@ def explore(page):
     )
     assert "Données fictives" in page.locator(".session-diagnostic").inner_text()
     assert "DEMO-REPLICATION" in page.locator(".session-diagnostic").inner_text()
+    assert "Cluster · opérationnel" in page.locator(".session-diagnostic").inner_text()
+    assert (
+        "Configuration · synchronisée"
+        in page.locator(".session-diagnostic").inner_text()
+    )
     page.locator("select[name=scenario]").select_option(index=18)
     navigate(page, "Tracer le chemin")
     page.locator("[data-return-branch='1']").click()
@@ -296,6 +301,21 @@ def check():
         )
         with serve(lambda origin: site) as url:
             page.goto(url + "/index.html")
+            for name, verdict, anchor in (
+                ("Paris → Nantes", "Flux livré", "#carte"),
+                ("Inter-VSYS", "Flux refusé", "#carte/vsys-refus"),
+                ("BIG-IP TLS", "Échec TLS côté serveur", "#carte/tls"),
+            ):
+                page.get_by_role("button", name=name, exact=True).click()
+                page.locator(".tour-actions button").click()
+                assert page.locator(".pathway b").last.text_content() == verdict
+                assert (
+                    page.locator(".tour-actions a").get_attribute("href")
+                    == "demo/" + anchor
+                )
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url + "/manuel/index.html")
             page.goto(url + "/compatibilite/index.html")
             page.locator("select").select_option("SSH")
@@ -437,13 +457,17 @@ def check():
                         "fixtures/vendors/fortigate.conf"
                     )
                     page.locator("[name=note]").fill("Essai")
+                    page.locator("dialog [name=ticket]").fill("CHG-2027/41")
                     navigate(page, "Préparer la comparaison")
                     page.locator("dialog #save").wait_for()
+                    assert "Ticket · CHG-2027/41" in page.locator("dialog").inner_text()
                     assert not page.locator("[data-status=accepted]").count()
                     navigate(page, "Fermer")
                 elif role == "reviewer":
                     navigate(page, "Changements")
+                    assert "CHG-2027/41" in page.locator("tbody").inner_text()
                     navigate(page, "Examiner →")
+                    assert "Ticket · CHG-2027/41" in page.locator("dialog").inner_text()
                     page.locator("[data-status=accepted]").click()
                     page.get_by_role("heading", name="Journal", exact=True).wait_for()
                 else:

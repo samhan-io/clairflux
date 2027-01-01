@@ -39,6 +39,17 @@ def evidence(devices, now, data):
             ],
             "observations": [
                 {
+                    "device": "FW-HA-B",
+                    "kind": "cluster_healthy",
+                    "observed_at": timestamp,
+                },
+                {
+                    "device": "FW-HA-B",
+                    "peer": "FW-HA-A",
+                    "kind": "config_synced",
+                    "observed_at": timestamp,
+                },
+                {
                     "device": "FW-HA-A",
                     "kind": "replicated",
                     "peer": "FW-HA-B",

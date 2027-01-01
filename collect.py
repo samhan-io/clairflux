@@ -233,6 +233,12 @@ def submit_change(
         if equipment_revision is not None:
             _registered_equipment(db, device, equipment_revision, equipment_transport)
         active, base = app.fetch(db)
+
+        def finish(status, version):
+            """Journaliser aussi une collecte sans nouvelle proposition, sans son contenu."""
+            identity.event(db, actor, "collection-" + status, device)
+            return {"status": status, "id": version}
+
         previous = app.topology_for(db, base, active)
         profile = previous["profiles"].get(device, {})
         expected = profile.get("vdom")
@@ -329,14 +335,14 @@ def submit_change(
                 ] + incoming["routes"]
             topology = app.routing.normalize(new, target)
             if topology == previous:
-                return {"status": "unchanged", "id": base}
+                return finish("unchanged", base)
         else:
             if [r for r in active if r["device"] == device] == incoming:
-                return {"status": "unchanged", "id": base}
+                return finish("unchanged", base)
             target = [r for r in active if r["device"] != device] + incoming
             topology = app.routing.normalize(previous, target)
         if topology == previous and not app.diff(active, target):
-            return {"status": "unchanged", "id": base}
+            return finish("unchanged", base)
 
         def signature(value):
             if not route_driver:
@@ -356,7 +362,7 @@ def submit_change(
             if json.loads(row["rules"]) == target and signature(
                 json.loads(row["topology"])
             ) == signature(topology):
-                return {"status": "pending", "id": row["id"]}
+                return finish("pending", row["id"])
         result = app.api(
             db,
             "propose",
@@ -370,7 +376,7 @@ def submit_change(
             actor,
             "editor",
         )
-        return {"status": "created", **result}
+        return finish("created", result["id"])
 
 
 def main():

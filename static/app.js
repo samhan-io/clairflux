@@ -2,6 +2,8 @@
 const $ = (s) => document.querySelector(s);
 const esc = (v) =>
   String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+// Le ticket est une référence facultative, sans accès automatique au système externe.
+const ticketField = () => '<label>Référence du ticket (facultative)<input name="ticket" maxlength="80" pattern="[A-Za-z0-9](?:[A-Za-z0-9._:]|/|-){0,79}" title="Commencez par une lettre ou un chiffre. Utilisez ensuite lettres, chiffres, point, tiret, souligné, deux-points ou barre oblique."></label>';
 const names = [
   "Vue d’ensemble",
   "Règles",
@@ -325,12 +327,13 @@ function dashboard(scope = {}) {
  <div class="bars cleanup">${cleanup.map(([title, items], i) => `<button data-cleanup="${i}" ${items.length ? "" : "disabled"}>${title}<b>${items.length}</b><div><div style="width:${(100 * items.length) / Math.max(1, ...metrics)}%"></div></div></button>`).join("")}</div></section>
  <section><div class="line"><h2>${state.demo ? "Équipements par site" : "Dernières fiches modifiées"}</h2></div><div class="revision-feed">${state.demo ? [...bySite].map(([site, n]) => `<button data-site="${esc(site)}">${esc(site)} · <b>${n}</b></button>`).join("") : recent.map((item) => `<button data-card="${esc(item.id)}"><b>${esc(item.id)}</b> · Rév. ${item.revision} ${item.archived ? "· Archivé" : ""}<small>${esc(item.changed_by || "—")} · ${esc(item.changed_at || "—")}</small></button>`).join("") || "Aucune révision de fiche pour cette sélection."}</div></section></div>
  <section><div class="line"><h2>Versions de politique · tous les sites</h2>${btn(5, "Journal")}</div>${table(
-   ["Version", "Motif", "Auteur", "Création UTC", "État"],
+   ["Version", "Motif", "Ticket", "Auteur", "Création UTC", "État"],
    state.history
      .slice(0, 5)
      .map((v) => [
        String(v.id),
        esc(v.note),
+       esc(v.ticket || "—"),
        esc(v.author || "—"),
        esc(v.created),
        esc(states[v.status]),
@@ -441,7 +444,7 @@ function addRule() {
  <label>Protocole<select name="proto">${opts(["tcp", "udp", "any"])}</select></label>
  ${field("port", "Port ou plage", "443")}<label>Action<select name="action"><option value="deny">Refuser</option><option value="allow">Autoriser</option></select></label>
  <label>Insérer avant<select name="pos"></select></label></div>
- ${field("owner", "Responsable")}${field("note", "Motif")}<p>La règle sera active et journalisée dans la proposition.</p><button class="primary">Préparer la comparaison</button></form>`,
+ ${field("owner", "Responsable")}${field("note", "Motif")}${ticketField()}<p>La règle sera active et journalisée dans la proposition.</p><button class="primary">Préparer la comparaison</button></form>`,
   );
   const form = $("dialog form"),
     f = form.elements;
@@ -461,7 +464,7 @@ function addRule() {
   f.device.onchange();
   form.onsubmit = (e) => {
     e.preventDefault();
-    const { pos, note, ...rule } = Object.fromEntries(new FormData(form));
+    const { pos, note, ticket, ...rule } = Object.fromEntries(new FormData(form));
     const rows = state.rules.slice();
     rows.splice(Number(pos), 0, { ...rule, enabled: true, log: true });
     return propose({
@@ -469,6 +472,7 @@ function addRule() {
       editing: true,
       text: JSON.stringify(rows),
       note,
+      ticket,
     });
   };
 }
@@ -525,12 +529,13 @@ function simulation() {
 }
 function historyView(queue) {
   content.innerHTML = `<section><div class="line"><h2>${queue ? "Demandes en attente" : "Historique local"}</h2><button id="refresh">Actualiser</button></div>${table(
-    ["N°", "Création (UTC)", "Auteur", "Motif", "Décision", "Décideur", ""],
+    ["N°", "Création (UTC)", "Auteur", "Motif", "Ticket", "Décision", "Décideur", ""],
     (queue ? pending : state.history).map((v) => [
       v.id,
       esc(v.created),
       esc(v.author || "—"),
       esc(v.note),
+      esc(v.ticket || "—"),
       chip(states[v.status], v.status === "accepted" ? "good" : ""),
       esc(v.decider || "—"),
       `<button class="link" data-review="${v.id}">Examiner →</button>`,
@@ -554,6 +559,7 @@ function importer() {
  <label hidden id="device">Nom de l’équipement<input name="device"></label>
  <label>Fichier UTF-8<input type="file" required></label>
  <label>Motif de la demande<input name="note" required maxlength="180"></label>
+ ${ticketField()}
  ${state.demo ? "<p>Accepter cet import remplacera toute la démonstration.</p>" : '<label><input type="checkbox" name="replace"> Remplacer tout l’inventaire et effacer la topologie</label><p>Par défaut, seuls les équipement du fichier sont remplacés intégralement.</p>'}
  <button class="primary">Préparer la comparaison</button></form>`,
   );
@@ -598,6 +604,7 @@ async function review(id) {
   modal(
     "Demande n° " + id,
     `<p>${esc(v.note)} · ${states[v.status]} · base n° ${v.base}</p>
+ <p>Ticket · ${esc(v.ticket || "Non renseigné")}</p>
  <p>${r.diff.length} différences · ${r.findings.length} alertes dans la proposition · ${v.decided ? esc(v.decided) + " UTC" : ""}</p>
  <details><summary>Alertes de la version</summary>${r.findings.map((f) => `<p>${chip(levels[f.severity], f.severity)} ${esc(f.device + " / " + f.id + " · " + f.message)}</p>`).join("")}</details>
  ${r.diff.map((d) => `<details><summary>${d.before ? (d.after ? "Modification" : "Suppression") : "Ajout"} · ${esc(d.device + " / " + d.id)}</summary><pre>${esc(JSON.stringify({ avant: d.before, après: d.after }, null, 2))}</pre></details>`).join("")}
@@ -607,8 +614,13 @@ async function review(id) {
   );
   $("#save").onclick = () => download(r.rules, "clairflux-" + id);
   if ($("#restore"))
-    $("#restore").onclick = () =>
-      propose({ kind: "restore", id, note: "Reprise de la version " + id });
+    $("#restore").onclick = () => {
+      modal("Proposer cette version", `<form>${ticketField()}<button class="primary">Préparer la comparaison</button></form>`);
+      ($("dialog form").onsubmit = (e) => {
+        e.preventDefault();
+        return propose({ kind: "restore", id, note: "Reprise de la version " + id, ticket: e.target.elements.ticket.value });
+      });
+    };
   box.querySelectorAll("[data-status]").forEach(
     (b) =>
       (b.onclick = async () => {
@@ -1148,7 +1160,7 @@ function mapping() {
 function topologyEditor() {
   modal(
     "Proposer une topologie",
-    `<form><p>Définissez les équipements, routes et translations NAT au format JSON.</p><label>Charger un fichier JSON<input id="topo-file" type="file" accept=".json"></label><label>Topologie<textarea name="text" rows="16" required spellcheck="false">${esc(JSON.stringify(state.topology || { devices: [], routes: [], nat: [] }, null, 2))}</textarea></label>${field("note", "Motif")}<button class="primary">Préparer la comparaison</button></form>`,
+    `<form><p>Définissez les équipements, routes et translations NAT au format JSON.</p><label>Charger un fichier JSON<input id="topo-file" type="file" accept=".json"></label><label>Topologie<textarea name="text" rows="16" required spellcheck="false">${esc(JSON.stringify(state.topology || { devices: [], routes: [], nat: [] }, null, 2))}</textarea></label>${field("note", "Motif")}${ticketField()}<button class="primary">Préparer la comparaison</button></form>`,
   );
   const form = $("dialog form");
   const editor = form.elements.text;
@@ -1283,14 +1295,14 @@ function topologyEditor() {
   };
   $("dialog form").onsubmit = (e) => {
     e.preventDefault();
-    const { text, note } = Object.fromEntries(new FormData(e.target));
+    const { text, note, ticket } = Object.fromEntries(new FormData(e.target));
     try {
       JSON.parse(text);
     } catch {
       error(Error("La topologie doit être un JSON valide."));
       return;
     }
-    return propose({ kind: "topology", text, note });
+    return propose({ kind: "topology", text, note, ticket });
   };
 }
 function compliance() {
@@ -1364,7 +1376,7 @@ document.onclick = (e) => {
        "</p>",
    )
    .join("")}
- ${canPropose() ? `<form><label>Motif du changement<input name="note" required maxlength="180"></label><button>Proposer la ${r.enabled ? "désactivation" : "réactivation"}</button></form>` : ""}`,
+ ${canPropose() ? `<form><label>Motif du changement<input name="note" required maxlength="180"></label>${ticketField()}<button>Proposer la ${r.enabled ? "désactivation" : "réactivation"}</button></form>` : ""}`,
     );
     if ($("dialog form"))
       $("dialog form").onsubmit = (e) => {
@@ -1378,6 +1390,7 @@ document.onclick = (e) => {
             ),
           ),
           note: e.target.elements.note.value,
+          ticket: e.target.elements.ticket.value,
         });
       };
   }

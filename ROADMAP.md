@@ -22,9 +22,12 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 - **OPS-01** · [Mémoire et seuils HTTP, collecte syslog simultanée aux écritures, historiques et chemins multiples](docs/charge.md). Définir les objectifs de production sur machine cible.
 - **LAB-01 et FGT-01** · [Plans des quatre paires](test_appliances_roadmap.py) et [ordre des traductions IPv4 et IPv6](docs/fortigate-scenarios.md) vérifiés hors équipement.
 - **PAN-01 et SNS-01** · [Couches Panorama visibles](docs/api-panos.md) et [lignes SERVERD non reconnues](docs/api-stormshield.md) refusées dans les cas testés sur réponses synthétiques.
-- **NET-02 et CHG-02** · [Comparaison hors ligne des chemins aller et retour](docs/comparer-chemins.md) et [simulation avant décision](tools/browser.py). L’association à un ticket reste ouverte.
+- **NET-02 et CHG-02** · [Comparaison aller-retour d’une demande à sa base et référence facultative de ticket](docs/comparer-chemins.md). L’expiration des exceptions et la preuve de déploiement restent ouvertes.
+- **AUD-02** · [Rapprochement de compteurs horodatés avec un export de règles](docs/revue-compteurs.md). La revue des groupes inutilisés reste ouverte.
+- **HA-02** · La carte distingue [santé du cluster, synchronisation de configuration et état des sessions](docs/collecte-ha.md). Les collectes automatiques BIG-IP et SNS restent ouvertes.
+- **COL-02 et IAM-02** · Les [collectes de configuration](docs/collecte.md) alimentent la revue des accès même sans nouvelle proposition.
 - **IAM-02** · [Revue locale des accès](docs/exploitation.md) à la demande. Les droits par site et les groupes AD restent à traiter.
-- **TLS-03 et COL-02** · [SNI générique sur une étiquette](docs/bigip-tls.md) et [dernière lecture automatique réussie](docs/f5-tls-events.md) pour BIG-IP. La priorité réelle des profils reste à vérifier sur TMOS.
+- **TLS-03 et COL-02** · [SNI générique et détection de chaîne héritée](docs/bigip-tls.md) et [dernière lecture automatique réussie](docs/f5-tls-events.md) pour BIG-IP. La priorité réelle des profils reste à vérifier sur TMOS.
 - **DB-01 et SEC-01** · [Restauration coordonnée, arrêt, renouvellement du certificat et rotation du mot de passe](docs/registre-postgresql.md) sur boucle locale. [Coffre BIG-IP restauré séparément](docs/f5-tls-events.md) avec transport simulé. Les essais distants et la revue indépendante restent ouverts.
 - **HA-01 et HA-02** · [Matrice synthétique](test_ha_matrix.py) sur les preuves de session en retour asymétrique. Les relevés en basculement réel restent à effectuer.
 - **P2** · [Fiches générées depuis le catalogue](docs/catalogue.md) avec transports et périmètre des pilotes du registre. Les firmwares restent à qualifier.

@@ -27,3 +27,15 @@ Le rapport résume les verdicts dans `return_verdicts`. Dans les différences, c
 Le [moteur de retour](../return_path.py) partage ses limites entre les allers d’un même état. Il repart avec un budget neuf pour l’autre état. Une exploration interrompue, une route retour absente ou un retour indéterminé sur un répartiteur imposent `"changed": null`. Les branches simulées ne démontrent ni la sélection réelle d’un trajet, ni la présence d’une session, ni la réussite de TLS.
 
 Les [tests reproductibles](../test_compare_paths.py) couvrent notamment le remplacement d’un membre BIG-IP à décision identique, le refus sur une seule branche ECMP, les changements de retour et les limites partagées. Lancer `python -m unittest -v test_compare_paths`.
+
+## Comparer une demande à sa base
+
+Lors de la création d’une demande, le champ facultatif Ticket accepte jusqu’à 80 caractères ASCII. Commencer par une lettre ou un chiffre. Les séparateurs autorisés sont le point, le tiret, le soulignement, les deux-points et la barre oblique. La référence est affichée comme texte dans l’historique et la revue. Elle ne déclenche aucun appel vers un gestionnaire de tickets. Les anciennes demandes conservent une référence vide après mise à jour de la base par le serveur.
+
+Sur l’hôte, remplacer 17 par le numéro de la demande à examiner.
+
+~~~sh
+python -m tools.compare_paths --db instance.sqlite --candidate 17 --src 198.18.53.5 --dst 198.18.54.10 --proto tcp --port 443 --src-port 51000 --roundtrip
+~~~
+
+La lecture SQLite utilise une seule transaction en lecture seule. La comparaison porte sur la version de départ de la demande, même si une autre version a été acceptée entre-temps. Le champ request rappelle le numéro, la base, le statut et le ticket. Cette simulation ne prouve aucun déploiement.

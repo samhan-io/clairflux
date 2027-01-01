@@ -23,6 +23,7 @@ def snapshot():
                 "editing": True,
                 "base": 1,
                 "note": "Essai de restriction HTTPS",
+                "ticket": "DEMO-042",
             },
         )
         viewer = {"user": "Visiteur", "role": "viewer"}
@@ -108,6 +109,46 @@ def snapshot():
         }
 
 
+def tour(data):
+    """Limiter l'aperçu d'accueil aux trois chemins de la démo publique."""
+    examples = []
+    for label, anchor in (
+        ("Paris → Nantes · 2 pare-feu", ""),
+        ("Inter-VSYS · Admin refusé", "/vsys-refus"),
+        ("TLS · Certificat serveur expiré", "/tls"),
+    ):
+        trace = data["samples"][label]
+        hops = trace["hops"]
+        start = hops[0]["input"]
+        steps = [["Départ · TCP 443", f"{start['src']} → {start['dst']}"]]
+        if anchor == "/tls":
+            steps.append(["Routage", " → ".join(h["device"] for h in hops[:-1])])
+            steps.append(
+                [
+                    hops[-1]["device"] + " · Membre",
+                    f"{trace['flow']['dst']}:{trace['flow']['port']}",
+                ]
+            )
+            if hops[-1]["tls"]["blocked_at"] != "server":
+                raise ValueError("Le scénario TLS a changé.")
+            verdict = "Échec TLS côté serveur"
+        else:
+            for hop in hops:
+                details = {"allow": "Autorisé", "deny": "Refusé"}[
+                    hop["policy"]["action"]
+                ]
+                for key, translation in (("src", "SNAT"), ("dst", "DNAT")):
+                    if hop["input"][key] != hop["output"][key]:
+                        details += f" · {translation} → {hop['output'][key]}"
+                steps.append([hop["device"] + " · " + hop["policy"]["id"], details])
+            verdict = {"delivered": "Flux livré", "denied": "Flux refusé"}[
+                trace["status"]
+            ]
+        steps.append([label, verdict])
+        examples.append(dict(steps=steps, href="demo/#carte" + anchor))
+    return examples
+
+
 if __name__ == "__main__":
     build()
     out = ROOT / "site/demo"
@@ -129,7 +170,11 @@ if __name__ == "__main__":
     )
     page = page.replace('defer src="/', 'defer src="')
     (out / "index.html").write_text(page, encoding="utf-8")
-    data = encode(snapshot())
+    demo = snapshot()
+    (out / "tour.js").write_text(
+        "window.clairfluxTour = " + encode(tour(demo)) + ";\n", encoding="utf-8"
+    )
+    data = encode(demo)
     (out / "preview.js").write_text(
         "window.preview = " + data + ";\n", encoding="utf-8"
     )

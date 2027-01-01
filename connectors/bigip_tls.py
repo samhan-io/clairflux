@@ -59,6 +59,14 @@ def _select(rows, sni):
 
 
 def _certificate(client, profile):
+    # Une chaîne héritée ou un indicateur non reconnu ne suffit pas à
+    # identifier le certificat effectif du profil parent.
+    inherited = profile.get("inheritCertkeychain")
+    if "inheritCertkeychain" in profile and not (
+        inherited is False
+        or (isinstance(inherited, str) and inherited.lower() == "false")
+    ):
+        return "", ""
     chains = profile.get("certKeyChain", [])
     check(isinstance(chains, list))
     certs = {c.get("cert") for c in chains} if chains else {profile.get("cert")}
@@ -93,7 +101,11 @@ def fetch(client, virtual, sni):
     check(len(attached) <= 128)
     result = {}
     for side, context, fields in (
-        ("client", "clientside", "cert,certKeyChain,serverName,sniDefault,sniRequire"),
+        (
+            "client",
+            "clientside",
+            "cert,certKeyChain,inheritCertkeychain,serverName,sniDefault,sniRequire",
+        ),
         ("server", "serverside", "peerCertMode,expireCertResponseControl,serverName"),
     ):
         paths = {

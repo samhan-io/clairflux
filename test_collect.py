@@ -55,6 +55,22 @@ class CollectionTests(unittest.TestCase):
                 "reviewer",
             )
         self.assertEqual(collect.submit(*args)["status"], "unchanged")
+        from tools.review_access import review
+
+        with closing(app.connect(self.db)) as db:
+            log = db.execute("""SELECT action,subject FROM events
+                WHERE action LIKE 'collection-%' ORDER BY id""")
+            self.assertEqual(
+                [tuple(row) for row in log],
+                [
+                    ("collection-created", "lab"),
+                    ("collection-pending", "lab"),
+                    ("collection-unchanged", "lab"),
+                ],
+            )
+        account = review(self.db, 30)["accounts"][0]
+        self.assertEqual(account["evidence_type"], "collection-unchanged")
+        self.assertEqual(account["activity"], "recent")
 
     def test_refusals(self):
         with self.assertRaises(PermissionError):

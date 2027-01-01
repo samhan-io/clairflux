@@ -2,6 +2,9 @@
 
 ## En préparation
 
+- [Démo interactive sur l’accueil](https://samhan-io.github.io/clairflux/#demo) avec trois trajets fictifs à rejouer et un accès direct à chaque carte.
+- [Référence de ticket et comparaison d’une demande à sa version de départ](docs/comparer-chemins.md), [compteurs horodatés](docs/revue-compteurs.md) et [historique de collecte](docs/collecte.md).
+- [Santé du cluster et synchronisation de configuration](docs/collecte-ha.md) affichées séparément des sessions. Une chaîne de certificats signalée comme héritée reste indéterminée sur BIG-IP.
 - [Revue locale des accès](docs/exploitation.md) et [comparaison des chemins retour](docs/comparer-chemins.md) avec l’option `--roundtrip`.
 - Les collecteurs refusent les couches Panorama héritées visibles dans la projection locale et les lignes de règles SERVERD de structure inconnue.
 - Les exercices de restauration couvrent le renouvellement du certificat PostgreSQL et la reprise d’une collecte avec son coffre BIG-IP.

@@ -50,3 +50,7 @@ Pour automatiser, enregistrer la commande dans le planificateur du système avec
 Un succès produit un objet JSON avec id et status. unchanged désigne la version active inchangée, pending une proposition identique sur la même base et created une nouvelle proposition. La transaction SQLite sérialise la vérification et l’écriture. Une proposition rejetée peut être soumise à nouveau au passage suivant. Des exports différents peuvent rester simultanément en attente. Contrôler leur actualité avant toute validation séparée. Le script ne décide jamais.
 
 Vérification locale avec python -m unittest -v test_collect. Les [tests](../test_collect.py) utilisent une base éphémère et une connexion HTTPS simulée.
+
+## Historique des collectes de configuration
+
+Les collectes qui passent par `collect.submit_change` inscrivent dans le journal local un événement avec l’heure UTC, le compte et l’équipement. `collection-created` indique une proposition créée, `collection-pending` une proposition équivalente déjà en attente et `collection-unchanged` une projection inchangée. Ces événements sont enregistrés dans la transaction de comparaison. La [revue des accès](exploitation.md) les reconnaît comme preuves d’activité du compte de collecte. Ils ne prouvent ni un déploiement ni une collecte exhaustive. Un échec avant la comparaison n’alimente pas cet historique.

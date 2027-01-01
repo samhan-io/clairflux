@@ -16,6 +16,8 @@ MAX_MEMBERS = 64
 MAX_OBSERVATIONS = 2000
 MAX_AGE = timedelta(minutes=5)
 SYNC = {"sync_up", "sync_down", "sync_disabled"}
+HEALTH = {"cluster_healthy", "cluster_degraded", "cluster_down"}
+CONFIG = {"config_synced", "config_diverged", "config_sync_disabled"}
 EVENTS = {"session", "deny", "session_missing", "replicated"}
 
 
@@ -90,13 +92,17 @@ def normalize(raw, devices):
     for row in _rows(raw.get("observations", []), MAX_OBSERVATIONS):
         required = {"device", "kind", "observed_at"}
         _object(row, required, {"flow", "peer", "ref"})
-        kind = engine._choice(row["kind"], sorted(SYNC | EVENTS), "kind")
+        kind = engine._choice(
+            row["kind"], sorted(SYNC | HEALTH | CONFIG | EVENTS), "kind"
+        )
         device = engine._label(row["device"], "device")
         if device not in known:
             raise ValueError("Équipement de session inconnu.")
         if kind in EVENTS:
             required.add("flow")
-        if kind in SYNC or kind == "replicated":
+        if kind in HEALTH and device not in membership:
+            raise ValueError("État de cluster sans groupe HA déclaré.")
+        if kind in SYNC or kind in CONFIG or kind == "replicated":
             required.add("peer")
         _object(row, required, {"ref"})
         event = {
@@ -131,17 +137,32 @@ def _reverse(key):
     return key[2], key[3], key[0], key[1], key[4]
 
 
+def _context(rows):
+    """Conserver un état récent explicite, sans arbitrer des relevés divergents."""
+    if len({(r["kind"], r.get("peer")) for r in rows}) > 1:
+        return {"kind": "conflict"}
+    row = max(rows, key=lambda r: _instant(r["observed_at"]))
+    return {k: row[k] for k in ("kind", "observed_at", "ref", "peer") if k in row}
+
+
 def _check(hop, by_output, groups, events, clusters):
     device = hop["device"]
     incoming = _tuple(hop["input"])
 
     sync = {}
+    health = [r for r in events.get(device, ()) if r["kind"] in HEALTH]
+    config = []
 
     def result(status, message, event=None):
         check = {"device": device, "status": status, "message": message}
         if device in clusters:
             cluster = clusters[device]
             check.update(cluster=cluster["id"], mode=cluster["mode"])
+        # Le contexte HA n'est jamais une preuve de session ou de refus.
+        if health:
+            check["cluster_health"] = _context(health)
+        if config:
+            check["config_sync"] = _context(config)
         if len(sync) == 1:
             row = next(iter(sync.values()))
             check.update(
@@ -174,6 +195,12 @@ def _check(hop, by_output, groups, events, clusters):
     evidence = {}
     for row in events.get(device, ()):
         kind = row["kind"]
+        if kind in HEALTH:
+            continue
+        if kind in CONFIG:
+            if row["peer"] in peers:
+                config.append(row)
+            continue
         if kind in SYNC:
             if row["peer"] in peers:
                 sync[kind] = row

@@ -108,6 +108,15 @@ function mountMap(form, nodes, edges, renderPath) {
       unknown: "Session inconnue",
     })[state] || "Session inconnue";
   function evidenceDetails(check) {
+    function observation(label, item) {
+      if (!item) return "";
+      const state = {
+        cluster_healthy: "opérationnel", cluster_degraded: "dégradé", cluster_down: "indisponible",
+        config_synced: "synchronisée", config_diverged: "divergente",
+        config_sync_disabled: "synchronisation désactivée", conflict: "relevés contradictoires",
+      }[item.kind];
+      return [label + " · " + (state || "inconnu"), item.peer, item.observed_at, item.ref].filter(Boolean).join(" · ");
+    }
     const sync = {
       sync_up: "Synchro active",
       sync_down: "Synchro en panne",
@@ -115,6 +124,8 @@ function mountMap(form, nodes, edges, renderPath) {
     }[check.sync];
     return [
       check.cluster && [check.cluster, check.mode].join(" · "),
+      observation("Cluster", check.cluster_health),
+      observation("Configuration", check.config_sync),
       check.kind === "replicated" && "Réplication depuis " + check.peer,
       sync && [sync, check.sync_peer, check.sync_at].join(" · "),
       check.ref,
