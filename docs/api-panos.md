@@ -39,3 +39,7 @@ Les zones sont fournies par l’opérateur. La projection ne calcule pas les zon
 ## Relais Panorama
 
 Ajouter le champ target contenant le numéro de série explicite du pare-feu et utiliser Panorama comme origine HTTPS. Les requêtes ciblent ce pare-feu. Les politiques héritées des groupes d’équipements, Prisma Access et Strata Cloud Manager ne sont pas collectées. Vérifier la configuration effective avant toute décision. Palo Alto Networks, [Query a Firewall from Panorama](https://docs.paloaltonetworks.com/ngfw/api/pan-os-xml-api-use-cases/query-a-firewall-from-panorama-api), consulté le 29 décembre 2026.
+
+La collecte refuse une réponse contenant des couches `pre-rulebase` ou `post-rulebase` au niveau de la réponse, du VSYS ou de sa politique locale. Ces couches peuvent changer la décision effective. Une projection locale réussie ne permet pas de savoir si le pare-feu applique aussi des règles poussées par Panorama. [Palo Alto Networks, Device Groups, consulté le 1er janvier 2027](https://docs.paloaltonetworks.com/panorama/getting-started/panorama-overview/centrally-manage-firewall-configuration-and-updates-with-panorama/device-groups).
+
+`python -m unittest -v test_panorama_scope` vérifie les refus sur réponses XML synthétiques avec des couches héritées, un VSYS différent ou plusieurs VSYS et une table contenant des routes d’un autre routeur virtuel.

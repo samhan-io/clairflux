@@ -28,6 +28,34 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def issue_certificate(root):
+    """Renouveler ensemble la clé et le certificat de test pendant un arrêt."""
+    subprocess.run(
+        [
+            "openssl",
+            "req",
+            "-x509",
+            "-newkey",
+            "rsa:2048",
+            "-nodes",
+            "-days",
+            "1",
+            "-subj",
+            "/CN=registry.test",
+            "-addext",
+            "subjectAltName=DNS:registry.test",
+            "-keyout",
+            "data/server.key",
+            "-out",
+            "data/server.crt",
+        ],
+        cwd=root,
+        check=True,
+        stderr=subprocess.DEVNULL,
+    )
+    (root / "data/server.key").chmod(0o600)
+
+
 @contextmanager
 def cluster(root):
     """Le socket privé sert à l'administration, TCP exige un mot de passe."""
@@ -50,25 +78,7 @@ def cluster(root):
         "--encoding=UTF8",
         "--pwfile=password",
     )
-    run(
-        "openssl",
-        "req",
-        "-x509",
-        "-newkey",
-        "rsa:2048",
-        "-nodes",
-        "-days",
-        "1",
-        "-subj",
-        "/CN=registry.test",
-        "-addext",
-        "subjectAltName=DNS:registry.test",
-        "-keyout",
-        "data/server.key",
-        "-out",
-        "data/server.crt",
-    )
-    (root / "data/server.key").chmod(0o600)
+    issue_certificate(root)
     with (root / "data/postgresql.conf").open("a") as out:
         out.write(
             f"\nlisten_addresses='127.0.0.1'\nport={port}\nunix_socket_directories='{root}'\nssl=on\n"
@@ -134,6 +144,15 @@ def exercise(root, admin, password, outage):
         with outage():
             unavailable(db)
         require(equipment.list_all(db) == [saved], "Échec de reprise après arrêt")
+        # Le client ne doit pas faire confiance au nouveau certificat par défaut.
+        previous = root / "previous.crt"
+        previous.write_bytes((root / "data/server.crt").read_bytes())
+        select(sslrootcert=str(previous))
+        with outage():
+            issue_certificate(root)
+        unavailable(db)
+        select()
+        require(equipment.list_all(db) == [saved], "Échec de renouvellement TLS")
         select(host="wrong.test")
         unavailable(db)
         new = secrets.token_urlsafe(32)

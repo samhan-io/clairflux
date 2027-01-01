@@ -96,7 +96,11 @@ def _resolve(token, mapping):
 
 
 def _rule(device, slot, position, line, options):
-    check(not len(line) and line.text and line.text.isprintable())
+    # Une réponse SERVERD normalisée représente les règles comme des lignes
+    # texte. Ne pas accepter un élément différent ayant fortuitement le même
+    # contenu, ni des attributs ajoutés par une variante inconnue.
+    check(line.tag == "line" and not line.attrib and not len(line))
+    check(line.text and line.text.isprintable())
     tokens = shlex.split(line.text)
     check(all("=" in t for t in tokens))
     row = unique((key.lower(), val) for key, val in (t.split("=", 1) for t in tokens))

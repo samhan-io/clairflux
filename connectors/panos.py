@@ -15,6 +15,7 @@ ANY_NETWORKS = ("0.0.0.0/0", "::/0")
 DEFAULT_ACTIONS = {"intrazone-default": "allow", "interzone-default": "deny"}
 BLOCK_ACTIONS = ("deny", "drop", "reset-client", "reset-server", "reset-both")
 OBJECT_SECTIONS = ("address", "address-group", "service", "service-group")
+INHERITED_POLICY_SECTIONS = {"pre-rulebase", "post-rulebase"}
 ACL_FIELDS = frozenset(
     [
         "from",
@@ -377,14 +378,18 @@ def fetch(client, options):
     local_entry = result.pop("entry", None)
     if local_entry is None or local_entry.get("name") != vsys:
         raise ValueError("PAN-OS : système virtuel demandé introuvable.")
+    local = _children(local_entry)
+    rulebase = _children(local.get("rulebase"))
+    # Une couche Panorama visible peut changer l'ordre ou la règle implicite.
+    # Refuser une réponse mixte avant de produire une projection locale.
+    if INHERITED_POLICY_SECTIONS & (result.keys() | local.keys() | rulebase.keys()):
+        raise ValueError("PAN-OS : couches Panorama héritées non prises en charge.")
     if result.keys() - set(OBJECT_SECTIONS):
         raise ValueError("PAN-OS : résultat d’objets partagés inattendu.")
-    local = _children(local_entry)
     if zones[0] is not None and not set(zones) <= _entries(local.get("zone")).keys():
         raise ValueError("PAN-OS : zone absente du système virtuel demandé.")
     addresses = _Objects(result, local, "address")
     services = _Objects(result, local, "service")
-    rulebase = _children(local.get("rulebase"))
     security = _children(rulebase.get("security"))
     default_security = _children(rulebase.get("default-security-rules"))
     if (security.keys() | default_security.keys()) - {"rules"}:

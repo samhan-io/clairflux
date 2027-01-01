@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""Comparer les branches aller simulées pour un même flux, sans accès réseau."""
+"""Comparer les chemins simulés, avec retour facultatif, sans accès réseau."""
 
 import argparse
 import json
 from pathlib import Path
 
 import contexts
+import return_path
 import routing
 
 
@@ -33,26 +34,49 @@ def _signature(path):
             for n in hop["nat"]
         ]
         hops.append(item)
-    return json.dumps(
-        {"status": path["status"], "hops": hops, "flow": path["flow"]},
-        sort_keys=True,
-    )
+    return {"status": path["status"], "hops": hops, "flow": path["flow"]}
 
 
-def compare(before, after, **flow):
+def compare(before, after, *, roundtrip=False, **flow):
     """Comparer des ensembles, sans apparier les branches par ordre de parcours."""
     result = {"flow": flow}
+    if roundtrip:
+        result["roundtrip"] = True
     signatures = []
     for name, (topology, rules) in (("before", before), ("after", after)):
-        trace = routing.trace_paths(topology, rules, **flow)
-        paths = {_signature(p) for p in trace["paths"]}
+        compiled = routing.compile_policy(topology, rules)
+        trace = routing.trace_paths_compiled(compiled, **flow)
+        # Un budget par instantané, commun à tous ses allers comme sur la carte.
+        budget = return_path.Budget() if roundtrip else None
+        paths = set()
+        verdicts = set()
+        complete, truncated = trace["complete"], trace["truncated"]
+        for path in trace["paths"]:
+            signature = _signature(path)
+            if roundtrip and path["status"] == "delivered":
+                replies = return_path.analyze_paths(compiled, path, budget=budget)
+                complete &= replies["complete"]
+                truncated |= replies["truncated"]
+                # Garder les retours attachés au flux traduit de leur aller.
+                returns = set()
+                for reply in replies["paths"]:
+                    verdicts.add(reply["verdict"])
+                    branch = {
+                        "verdict": reply["verdict"],
+                        "path": _signature(reply["path"]) if reply["path"] else None,
+                    }
+                    returns.add(json.dumps(branch, sort_keys=True))
+                signature["returns"] = [json.loads(r) for r in sorted(returns)]
+            paths.add(json.dumps(signature, sort_keys=True))
         signatures.append(paths)
         result[name] = {
-            "complete": trace["complete"],
-            "truncated": trace["truncated"],
+            "complete": complete,
+            "truncated": truncated,
             "distinct": len(paths),
             "statuses": sorted({p["status"] for p in trace["paths"]}),
         }
+        if roundtrip:
+            result[name]["return_verdicts"] = sorted(verdicts)
     old, new = signatures
     result["changed"] = (
         old != new
@@ -80,6 +104,11 @@ def main():
     parser.add_argument("--proto", choices=("tcp", "udp"), required=True)
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--src-port", type=int)
+    parser.add_argument(
+        "--roundtrip",
+        action="store_true",
+        help="Comparer aussi les retours L3 des allers livrés.",
+    )
     args = vars(parser.parse_args())
     try:
         snapshots = [

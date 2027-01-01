@@ -2,6 +2,9 @@
 
 ## En préparation
 
+- [Revue locale des accès](docs/exploitation.md) et [comparaison des chemins retour](docs/comparer-chemins.md) avec l’option `--roundtrip`.
+- Les collecteurs refusent les couches Panorama héritées visibles dans la projection locale et les lignes de règles SERVERD de structure inconnue.
+- Les exercices de restauration couvrent le renouvellement du certificat PostgreSQL et la reprise d’une collecte avec son coffre BIG-IP.
 - Les éditeurs locaux dont le nom commence par `svc-` sont désormais réservés aux collectes. [Vérifier les comptes personnels avant mise à jour](docs/exploitation.md). Un changement du compte pendant la connexion invalide la tentative en cours.
 - [Exercice de restauration SQLite et PostgreSQL](docs/registre-postgresql.md) et [bancs de charge](docs/charge.md) avec mémoire, seuils et scénarios simultanés.
 - Vérifications hors ligne des [plans du laboratoire](test_appliances_roadmap.py) et du [traitement des flux FortiGate](docs/fortigate-scenarios.md).

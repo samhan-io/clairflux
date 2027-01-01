@@ -1,4 +1,4 @@
-# Comparer les chemins aller avant et après un changement
+# Comparer les chemins avant et après un changement
 
 Depuis la racine du dépôt, fournir pour chaque état une topologie puis un tableau de règles au format JSON de ClairFlux. Cet exemple compare la démonstration à elle-même. La réponse attendue contient `"changed": false` et une branche livrée dans chaque état.
 
@@ -12,6 +12,18 @@ Remplacer les deux fichiers après `--after` par les versions proposées. Utilis
 - `only_before` et `only_after` décrivent les branches observées dans un seul état. Si `changed` vaut `null`, ces écarts restent provisoires. Ne pas conclure à un retrait ou à un ajout.
 - La comparaison porte sur la décision, les équipements traversés, contextes, étapes, identifiants et actions des règles, routes, traductions, VIP, membres et flux obtenus. Elle ignore l’ordre des branches ECMP, les doublons, les horodatages de route et la provenance des règles.
 
-Le code de sortie zéro indique que le rapport a été produit. Lire le champ `changed` pour interpréter le résultat. Cette simulation d’un flux aller ne prédit ni le chemin effectivement choisi, ni le retour, ni la réussite de la négociation TLS. Les limites de [routage](../ROUTING.md) s’appliquent.
+Le code de sortie zéro indique que le rapport a été produit. Lire le champ `changed` pour interpréter le résultat. Par défaut, la comparaison porte uniquement sur l’aller. Les limites de [routage](../ROUTING.md) s’appliquent.
 
-Les [tests reproductibles](../test_compare_paths.py) couvrent notamment le remplacement d’un membre BIG-IP à décision identique et le refus sur une seule branche ECMP. Lancer `python -m unittest -v test_compare_paths`.
+## Inclure le retour
+
+Ajouter `--roundtrip` pour comparer les retours L3 calculés à partir du dernier équipement de chaque aller livré. Cet exemple de démonstration donne deux allers distincts, des retours symétriques et asymétriques et `"changed": false`.
+
+```sh
+python -m tools.compare_paths --before examples/topology.json demo.json --after examples/topology.json demo.json --src 198.18.53.5 --dst 198.18.54.10 --proto tcp --port 443 --src-port 51000 --roundtrip
+```
+
+Le rapport résume les verdicts dans `return_verdicts`. Dans les différences, chaque aller livré conserve ses propres branches `returns`, y compris les traductions inversées. Une modification du seul retour suffit à faire apparaître l’aller dans les deux listes. Un aller refusé ne nécessite aucun retour.
+
+Le [moteur de retour](../return_path.py) partage ses limites entre les allers d’un même état. Il repart avec un budget neuf pour l’autre état. Une exploration interrompue, une route retour absente ou un retour indéterminé sur un répartiteur imposent `"changed": null`. Les branches simulées ne démontrent ni la sélection réelle d’un trajet, ni la présence d’une session, ni la réussite de TLS.
+
+Les [tests reproductibles](../test_compare_paths.py) couvrent notamment le remplacement d’un membre BIG-IP à décision identique, le refus sur une seule branche ECMP, les changements de retour et les limites partagées. Lancer `python -m unittest -v test_compare_paths`.

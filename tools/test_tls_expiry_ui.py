@@ -13,10 +13,9 @@ from tools.browser import serve
 
 def check():
     with TemporaryDirectory() as tmp, sync_playwright() as pw:
-        application = app.create_app(
-            Path(tmp) / "demo.sqlite", "http://127.0.0.1:19872", True
-        )
-        with serve(application, 19872) as url:
+        with serve(
+            lambda origin: app.create_app(Path(tmp) / "demo.sqlite", origin, True)
+        ) as url:
             browser = pw.chromium.launch()
             page = browser.new_page()
             errors = []

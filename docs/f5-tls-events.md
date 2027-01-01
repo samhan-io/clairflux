@@ -94,3 +94,7 @@ L’exemple suppose une association simple entre les connexions client et serveu
 ## Suivi de la dernière lecture automatique réussie
 
 Depuis la fiche BIG-IP, actualiser la collecte pour lire son dernier succès en UTC, son ancienneté en secondes au moment de la consultation et le nombre de lignes retenues pour cet hôte. Zéro ligne reste une lecture réussie. Ce nombre ne représente ni des alertes uniques ni des négociations réussies. Un échec ultérieur conserve le dernier succès. Un nouvel enregistrement du réglage réinitialise cet indicateur. Les lectures manuelles ne le renseignent pas.
+
+## Exercice de restauration du coffre
+
+Le [test de restauration](../test_tls_settings.py) sauvegarde SQLite puis tente une collecte sur la copie sans le coffre. Il vérifie qu’aucun client API n’est créé. Il rétablit ensuite la clé de test dans le répertoire privé associé au nom de la copie et contrôle la reprise avec un transport simulé. Le jeton fictif reste absent du contenu SQLite en clair. Exécuter `python -m unittest test_tls_settings.SettingsTests.test_restore_separate_vault`. Cet exercice ne valide pas les droits de votre système de sauvegarde.

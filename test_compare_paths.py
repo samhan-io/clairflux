@@ -4,6 +4,7 @@
 import json
 import unittest
 from copy import deepcopy
+from unittest.mock import patch
 
 from test_routing import ROOT, route, rule
 from tools.compare_paths import compare
@@ -41,6 +42,60 @@ class ComparePaths(unittest.TestCase):
         self.assertIs(result["changed"], True)
         self.assertEqual([p["status"] for p in result["only_after"]], ["denied"])
         self.assertEqual([p["status"] for p in result["only_before"]], ["delivered"])
+
+    def add_returns(self):
+        prefix = "192.0.2.0/24"
+        self.topology["routes"].extend(
+            [route("B", prefix, "A"), route("C", prefix, "A"), route("A", prefix)]
+        )
+
+    def test_return_only_change_and_ecmp_order(self):
+        self.add_returns()
+        other = deepcopy(self.topology)
+        other["routes"].append(route("B", "192.0.2.0/24"))
+        after = (other, self.rules)
+        self.assertFalse(compare(self.before, after, **self.flow)["changed"])
+        report = compare(self.before, after, roundtrip=True, **self.flow)
+        self.assertIs(report["changed"], True)
+        self.assertEqual(report["before"]["return_verdicts"], ["symmetric"])
+        self.assertEqual(
+            report["after"]["return_verdicts"], ["asymmetric", "symmetric"]
+        )
+        (branch,) = report["only_after"]
+        self.assertEqual(branch["hops"][-1]["device"], "B")
+        self.assertEqual(len(branch["returns"]), 2)
+        reversed_topo = deepcopy(other)
+        reversed_topo["routes"].reverse()
+        self.assertIs(
+            compare(after, (reversed_topo, self.rules), roundtrip=True, **self.flow)[
+                "changed"
+            ],
+            False,
+        )
+
+    def test_return_unknown_and_shared_budget(self):
+        report = compare(self.before, self.before, roundtrip=True, **self.flow)
+        self.assertIsNone(report["changed"])
+        self.assertEqual(report["before"]["return_verdicts"], ["unknown"])
+        self.assertFalse(report["before"]["truncated"])
+        self.add_returns()
+        with patch("return_path.MAX_TOTAL_PATHS", 1):
+            report = compare(self.before, self.before, roundtrip=True, **self.flow)
+        self.assertIsNone(report["changed"])
+        for side in ("before", "after"):
+            self.assertTrue(report[side]["truncated"])
+            self.assertEqual(report[side]["return_verdicts"], ["symmetric"])
+
+    def test_denied_forward_needs_no_return(self):
+        self.add_returns()
+        rules = deepcopy(self.rules)
+        rules[0]["action"] = "deny"
+        report = compare(
+            self.before, (self.topology, rules), roundtrip=True, **self.flow
+        )
+        self.assertIs(report["changed"], True)
+        self.assertEqual(report["after"]["return_verdicts"], [])
+        self.assertNotIn("returns", report["only_after"][0])
 
     def test_partial_or_unknown_is_never_equivalent(self):
         result = compare(self.before, self.before, **self.flow, max_paths=1)

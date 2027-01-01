@@ -3,6 +3,7 @@
 
 import json
 import secrets
+import socket
 import sys
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -23,12 +24,22 @@ import tls_settings
 
 
 @contextmanager
-def serve(application, port):
-    server = create_server(application, host="127.0.0.1", port=port)
+def serve(factory):
+    """Garder le port attribué par le système entre la création de l'origine et l'écoute."""
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        server = create_server(factory(origin), sockets=[sock])
+        with running(server):
+            yield origin
+
+
+@contextmanager
+def running(server):
     thread = Thread(target=server.run, daemon=True)
     thread.start()
     try:
-        yield f"http://127.0.0.1:{port}"
+        yield
     finally:
         server.close()
         thread.join(timeout=3)
@@ -283,7 +294,7 @@ def check():
         site = Flask(
             "preview", static_folder=str(app.ROOT / "site"), static_url_path=""
         )
-        with serve(site, 19861) as url:
+        with serve(lambda origin: site) as url:
             page.goto(url + "/index.html")
             page.goto(url + "/manuel/index.html")
             page.goto(url + "/compatibilite/index.html")
@@ -312,8 +323,9 @@ def check():
             navigate(page, "Simuler")
             page.get_by_text("Refusé", exact=True).wait_for()
             print("PASS site, manuel, carte, démo et comparaison")
-        demo = app.create_app(Path(tmp) / "demo.sqlite", "http://127.0.0.1:19862", True)
-        with serve(demo, 19862) as url:
+        with serve(
+            lambda origin: app.create_app(Path(tmp) / "demo.sqlite", origin, True)
+        ) as url:
             page.set_viewport_size({"width": 390, "height": 844})
             page.goto(url)
             explore(page)
@@ -353,12 +365,19 @@ def check():
                     assert profile[key] == value
             navigate(page, "Fermer")
             print("PASS mobile, catalogue et suivi de chemin")
-        server = app.create_app(Path(tmp) / "server.sqlite", "http://127.0.0.1:19863")
         password = secrets.token_urlsafe(24)
-        with closing(app.connect(Path(tmp) / "server.sqlite")) as db, db:
-            for role in ("admin", "inventory_manager", "editor", "reviewer", "viewer"):
-                identity.provision(db, role, role, password=password)
-        with serve(server, 19863) as url:
+        with serve(
+            lambda origin: app.create_app(Path(tmp) / "server.sqlite", origin)
+        ) as url:
+            with closing(app.connect(Path(tmp) / "server.sqlite")) as db, db:
+                for role in (
+                    "admin",
+                    "inventory_manager",
+                    "editor",
+                    "reviewer",
+                    "viewer",
+                ):
+                    identity.provision(db, role, role, password=password)
             page.set_viewport_size({"width": 1440, "height": 920})
             page.goto(url)
             for role in ("admin", "inventory_manager", "editor", "reviewer", "viewer"):
@@ -455,11 +474,47 @@ def check():
         with closing(app.connect(target)) as db, db:
             identity.provision(db, "reader", "viewer", password=password)
             identity.provision(db, "operator", "admin", password=password)
-        with serve(app.create_app(target, "http://127.0.0.1:19864"), 19864) as url:
+            # La proposition fictive modifie la première décision du flux de test.
+            rules = app.api(db, "state", {}, "reader", "viewer")["rules"]
+            rule = next(
+                r for r in rules if r["device"] == "FW-PAR-01" and r["id"] == "PAR-001"
+            )
+            rule["action"] = "deny"
+            proposal = app.api(
+                db,
+                "propose",
+                {
+                    "base": 1,
+                    "kind": "json",
+                    "replace": True,
+                    "note": "Test candidat",
+                    "text": json.dumps(rules),
+                },
+                "operator",
+                "admin",
+            )["id"]
+        with serve(lambda origin: app.create_app(target, origin)) as url:
             page.goto(url)
             page.locator("[name=username]").fill("reader")
             page.locator("[name=password]").fill(password)
             navigate(page, "Connexion")
+            navigate(page, "Simulateur")
+            page.locator("select[name=device]").select_option("FW-PAR-01")
+            page.locator("[name=src]").fill("10.10.1.5")
+            page.locator("[name=dst]").fill("10.20.0.10")
+            page.locator("[name=port]").fill("443")
+            page.locator("[name=candidate]").select_option(str(proposal))
+            navigate(page, "Simuler")
+            page.locator("#result").get_by_text("Autorisé", exact=True).wait_for()
+            page.locator("#result").get_by_text("Refusé", exact=True).wait_for()
+            result = page.locator("#result").inner_text()
+            assert "Version active" in result and "Proposition" in result
+            with closing(app.connect(target)) as db:
+                status = db.execute(
+                    "SELECT status FROM versions WHERE id=?", (proposal,)
+                ).fetchone()[0]
+                assert status == "pending"
+            print("PASS comparaison active et proposition avant décision")
             navigate(page, "Cartographie")
             args.syslog.write_text(
                 lab.log(lab.failure(lab.BACK), lab.signal()), encoding="utf-8"

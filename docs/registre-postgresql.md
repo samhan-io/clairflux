@@ -63,7 +63,7 @@ Essai ClairFlux du 1er janvier 2027 sur PostgreSQL 18.7, socket Unix privé sous
 Sur Linux, utiliser un compte non privilégié avec les dépendances Python de ClairFlux, OpenSSL et les binaires serveur et client PostgreSQL de même version dans le PATH. Depuis la racine du dépôt, exécuter `python -m lab.restore`. Le [laboratoire](../lab/restore.py) crée son propre cluster temporaire dans un répertoire privé sous /tmp, avec un socket Unix pour son administration et une écoute TCP sur 127.0.0.1. Il ignore les variables de connexion PostgreSQL et ClairFlux héritées. Les identifiants, le certificat et les sauvegardes sont temporaires.
 
 1. Vérifier la migration, puis inscrire deux révisions via TCP avec contrôle du certificat. Arrêter et redémarrer PostgreSQL et vérifier le refus de lecture pendant la panne.
-2. Présenter un nom de serveur incorrect, changer le mot de passe, vérifier le refus de l’ancien secret et la reprise avec le nouveau.
+2. Pendant un second arrêt, remplacer le certificat autosigné et sa clé. Vérifier le refus avec l’ancien certificat de confiance puis la reprise avec le nouveau. Présenter un nom de serveur incorrect, changer le mot de passe, vérifier le refus de l’ancien secret et la reprise avec le nouveau.
 3. En l’absence d’écritures, sauvegarder SQLite par son API de sauvegarde et PostgreSQL par pg_dump. Ajouter une révision après la sauvegarde et vérifier que le journal sauvegardé ne concorde plus avec la base active.
 4. Restaurer les deux copies dans de nouvelles bases, comparer fiche et historique, vérifier l’intégrité SQLite et la concordance du journal, puis enregistrer une nouvelle révision.
 

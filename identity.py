@@ -130,17 +130,18 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def collector(account):
+    """Un éditeur de collecte local ne dispose pas de session Web."""
+    return (
+        account["name"].startswith("svc-")
+        and account["provider"] == "local"
+        and account["role"] == "editor"
+    )
+
+
 def _interactive(account):
     """Appliquer la même règle à la connexion et aux anciens cookies."""
-    return (
-        account is not None
-        and account["role"] in ROLES
-        and not (
-            account["name"].startswith("svc-")
-            and account["provider"] == "local"
-            and account["role"] == "editor"
-        )
-    )
+    return account is not None and account["role"] in ROLES and not collector(account)
 
 
 def session(db, token):

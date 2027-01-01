@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Réglages de la collecte BIG-IP, approbation et révocation."""
 
+import shutil
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -48,6 +50,32 @@ class SettingsTests(unittest.TestCase):
 
     def read(self):
         return app.api(self.db, "tls_config", self.data, "operator", "admin")
+
+    def test_restore_separate_vault(self):
+        """La copie SQLite ne doit permettre aucune requête sans le coffre associé."""
+        self.save()
+        restored = self.path.with_name("restored.sqlite")
+        with closing(app.connect(restored)) as dest:
+            self.db.backup(dest)
+        vault = restored.with_name(restored.name + ".tls-vault")
+        with patch("tls_watch.Client") as client:
+            with self.assertRaises(ValueError):
+                tls_settings.run(restored, "ADC-01", 1)
+            client.assert_not_called()
+            self.assertFalse(vault.exists())
+            vault.mkdir(mode=0o700)
+            key = self.path.with_name(self.path.name + ".tls-vault") / "master.key"
+            shutil.copy(key, vault / "master.key")
+            with patch("tls_watch.ltm_events.fetch", return_value=[]):
+                tls_settings.run(restored, "ADC-01", 1)
+            client.assert_called_once_with(
+                "https://fw.example.org:443", "ADC-01", self.data["token"]
+            )
+        with closing(app.connect(restored)) as db:
+            self.assertNotIn(self.data["token"], "".join(db.iterdump()))
+            self.assertEqual(
+                db.execute("SELECT COUNT(*) FROM tls_job_success").fetchone()[0], 1
+            )
 
     def test_success_survives_failure_but_not_new_settings(self):
         self.assertIsNone(self.save()["success_age_seconds"])

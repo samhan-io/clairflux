@@ -30,6 +30,8 @@ state=on action=pass srctarget=LAN dsttarget=Any ipproto=TCP dstport=WebTLS logl
 
 Les actions pass et block deviennent allow et deny. Le niveau none désactive l’indicateur de journalisation, log, minor et major l’activent. Le protocole est TCP, UDP ou any. Le port destination absent vaut any. L’identifiant associe le numéro de slot et la position, donc il change en cas de réordonnancement. Le propriétaire reste vide. Commentaires et noms de règles ne sont pas importés.
 
+Les contrôles locaux couvrent le maintien de l’ordre des lignes, les niveaux de journalisation acceptés, le port destination absent ou any, et la famille choisie pour deux cibles Any. Chaque règle doit être un élément `line` sans attribut ni enfant. Un nom d’élément inconnu ou un attribut ajouté fait échouer toute la collecte. Les tests utilisent uniquement des réponses XML synthétiques et ne qualifient aucune version SNS.
+
 La collecte entière échoue sur critère inconnu, objet non résolu, négation, liste, horaire restrictif, interface spécifique, port source restrictif ou ligne de séparation non représentable. Les politiques globales, le NAT et les règles implicites sont hors périmètre.
 
 ## Références
