@@ -49,3 +49,11 @@ La modification d’un compte révoque ses sessions. Les collecteurs locaux exig
 ## Vérifier
 
 Le [test d’intégration](../test_equipment_pg.py) utilise uniquement CLAIRFLUX_TEST_EQUIPMENT_DSN, sur base de recette dédiée. Lancer sans variable de production. Il crée puis supprime son propre schéma temporaire. Essai local du 31 décembre 2026 avec PostgreSQL 18 sur socket Unix et en TCP avec TLS sur boucle locale et certificat de test. [PostgreSQL 18, vérification du nom du serveur, consulté le 31 décembre 2026](https://www.postgresql.org/docs/18/libpq-ssl.html). La qualification TCP distante avec rotation des certificats reste prévue dans la [feuille de route](../ROADMAP.md).
+
+## Contrôle après interruption ou restauration
+
+Suspendre les écritures sur les deux bases. Avec la même configuration PostgreSQL que l’instance, lancer `python -m tools.check_registry --db instance.sqlite`. Le contrôle ouvre SQLite en lecture seule et utilise une transaction PostgreSQL en lecture seule. La sortie JSON contient les identifiants des fiches en écart, la première position divergente et les deux compteurs. La conserver dans le périmètre d’administration.
+
+Le code de sortie vaut 0 si les séquences concordent, 1 si elles divergent et 2 si le contrôle ne peut pas aboutir. Pour chaque fiche, l’outil rapproche l’ordre des événements de création, modification, archivage et restauration, les auteurs et la numérotation des révisions. Le journal local ne contient pas la totalité des champs ni un identifiant unique de révision. Deux modifications du même type par le même auteur peuvent donc être indiscernables. Une concordance ne valide pas le contenu des sauvegardes. En cas d’écart, examiner les historiques et les sauvegardes avant reprise. Aucune réparation automatique.
+
+Essai ClairFlux du 1er janvier 2027 sur PostgreSQL 18.7, socket Unix privé sous Ubuntu/WSL. Le [test d’intégration](../test_equipment_pg.py) contrôle la migration puis annule la transaction SQLite après validation distante. Le contrôle détecte la deuxième révision avec un seul événement local. La restauration coordonnée et la rotation distante restent à tester.

@@ -2,6 +2,9 @@
 
 ## En préparation
 
+- BIG-IP rapproche les profils SNI génériques simples et affiche la [dernière lecture automatique réussie](docs/f5-tls-events.md), même après une tentative en échec.
+- [Contrôle en lecture seule](docs/registre-postgresql.md) des divergences entre le journal SQLite et les révisions PostgreSQL.
+- [Scénarios HA synthétiques](docs/collecte-ha.md) et périmètre des pilotes associés aux fiches du registre.
 - La carte signale les [certificats à renouveler sous 30 jours](docs/bigip-tls.md) sur chaque segment BIG-IP. La recherche des signaux LTM est bornée en cas de réutilisation intensive des ports.
 - [Comparaison des chemins aller](docs/comparer-chemins.md) entre deux jeux de règles et de routes.
 - [Catalogue de 66 profils](docs/catalogue.md), [matrice de droits](test_role_matrix.py) et [essais de charge mixte](docs/charge.md).

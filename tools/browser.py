@@ -18,6 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app
 import identity
 import test_tls_watch as lab
+import tls_runner
+import tls_settings
 
 
 @contextmanager
@@ -492,9 +494,10 @@ def check():
             page.locator(
                 "#equipment-tls-config[data-saved=true] [name=enabled]:checked"
             ).wait_for()
+            assert tls_runner.tick(target, tls_settings.run)
             navigate(page, "Actualiser")
-            page.locator(
-                "#equipment-tls-config[data-saved=true] [name=enabled]:checked"
+            page.locator("#equipment-tls-config").get_by_text(
+                "lignes retenues : 1", exact=False
             ).wait_for()
             form = page.locator("#equipment-tls-config")
             assert form.locator("[name=hostname]").input_value() == "lb01"

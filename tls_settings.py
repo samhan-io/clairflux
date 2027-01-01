@@ -14,6 +14,10 @@ from vendors import check
 
 
 def init(db):
+    # Une seule lecture par appareil. La génération empêche de reprendre
+    # une réussite de l'ancienne source après reconfiguration.
+    db.execute("""CREATE TABLE IF NOT EXISTS tls_job_success (
+        device TEXT PRIMARY KEY, generation INTEGER, stamp INTEGER, lines INTEGER)""")
     db.execute("""CREATE TABLE IF NOT EXISTS tls_jobs (
         device TEXT PRIMARY KEY, generation INTEGER, enabled INTEGER, due INTEGER,
         status TEXT, last_run INTEGER, interval INTEGER, mode TEXT, hostname TEXT,
@@ -166,7 +170,21 @@ def configure(db, data, user, role, save):
     elif not same or job["base"] != base or not ready:
         status = "Suspendue · vérifier puis enregistrer à nouveau"
     last = job.get("last_run")
+    success = (
+        db.execute(
+            "SELECT stamp,lines FROM tls_job_success WHERE device=? AND generation=?",
+            (device, generation),
+        ).fetchone()
+        if same and job.get("base") == base
+        else None
+    )
+    age = int(datetime.now(UTC).timestamp()) - success[0] if success else None
     return {
+        "last_success": datetime.fromtimestamp(success[0], UTC).isoformat()
+        if success
+        else "",
+        "success_age_seconds": age if age is not None and age >= 0 else None,
+        "success_lines": success[1] if success else None,
         "enabled": enabled,
         "mode": job.get("mode", "api"),
         "hostname": job.get(
@@ -229,5 +247,10 @@ def run(path, device, generation):
         db.execute("BEGIN IMMEDIATE")
         _approved(db, device, generation)
         count = tls_events.store(db, job["base"], device, job["revision"], selected, tz)
+        # Mémoriser la réussite dans la même transaction que les événements.
+        db.execute(
+            "INSERT OR REPLACE INTO tls_job_success VALUES(?,?,unixepoch(),?)",
+            (device, generation, len(selected)),
+        )
         if count:
             identity.event(db, "system", "tls-events", device)

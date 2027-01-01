@@ -58,3 +58,9 @@ Omettre `--file` pour enregistrer seulement les observations de cet appel. La co
 La commande retourne la version, le nombre de groupes et le nombre d’observations. Elle consigne `ha-snapshot-replace` dans le journal applicatif avec le compte et la version. Le contenu du relevé et le secret API n’y figurent pas. Une erreur de validation ou d’audit laisse le relevé existant en place. Lorsque la topologie active change, l’ancien relevé reste associé à son ancienne version. Pour vider le relevé de la version courante, remplacer son contenu par un objet JSON vide.
 
 Les relevés contiennent des adresses et des références de session. Protéger la base et ses sauvegardes. Remplacer le relevé avant une nouvelle validation et vérifier sa fraîcheur. [Laboratoire HA](lab-ha.md) · [Analyse du retour](retour.md).
+
+## Vérifications synthétiques de l'asymétrie
+
+La [matrice de tests](../test_ha_matrix.py) exerce le diagnostic de retour asymétrique avec les libellés FortiGate, PAN-OS, BIG-IP et SNS et les modes actif-passif et actif-actif. Les libellés sont descriptifs. Une synchronisation active seule laisse la session inconnue, une absence explicite indique un risque et un refus retour observé indique un blocage. Ces essais ne qualifient aucun équipement ni mécanisme HA constructeur.
+
+Pour un groupe de trois membres, une observation de synchronisation ou de réplication associée à un pair autre que celui de l'aller ne démontre pas la présence de la session sur le membre du retour. Les événements futurs ou âgés de plus de cinq minutes ne contredisent pas une observation récente. Deux observations récentes contradictoires laissent le résultat inconnu.

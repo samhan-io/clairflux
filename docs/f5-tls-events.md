@@ -90,3 +90,7 @@ CF_TLS1 <unix_seconds> <kind> <client_ip> <client_port> <vip_ip> <vip_port> <sna
 4. Consigner la version TMOS, les options des profils et les limites observées. Vérifier la concurrence de plusieurs connexions et le volume du journal. Retirer l’iRule si la collecte ne convient pas.
 
 L’exemple suppose une association simple entre les connexions client et serveur. OneConnect, le multiplexage et la reprise de session TLS peuvent changer le moment ou la disponibilité des événements. Le script ne couvre pas QUIC, le TLS en transit sans terminaison, ni tous les échecs de négociation. Les commandes ont été vérifiées dans la documentation F5. La validation sur appliance reste à effectuer.
+
+## Suivi de la dernière lecture automatique réussie
+
+Depuis la fiche BIG-IP, actualiser la collecte pour lire son dernier succès en UTC, son ancienneté en secondes au moment de la consultation et le nombre de lignes retenues pour cet hôte. Zéro ligne reste une lecture réussie. Ce nombre ne représente ni des alertes uniques ni des négociations réussies. Un échec ultérieur conserve le dernier succès. Un nouvel enregistrement du réglage réinitialise cet indicateur. Les lectures manuelles ne le renseignent pas.

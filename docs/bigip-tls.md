@@ -36,7 +36,7 @@ python -m tls_collect --db instance.sqlite --account svc-tls --base 17 \
   --virtual /Common/web --member 10.91.0.8 --member-port 8443 --sni vip.test
 ~~~
 
-Le pilote lit la VIP, les affectations de profils et les collections Client SSL et Server SSL. Il recherche le profil client unique ou une correspondance exacte du SNI. En présence de plusieurs certificats possibles il ne choisit pas une identité arbitrairement. La date de fin du certificat de la VIP provient de sys/file/ssl-cert. Une échéance non dépassée ne garantit ni la confiance ni la validité du nom. Les réponses paginées et les politiques dynamiques détectées sont refusées. L’héritage incomplet, les profils conditionnels et l’identité sélectionnée pendant une négociation réelle demandent une vérification complémentaire.
+Le pilote lit la VIP, les affectations de profils et les collections Client SSL et Server SSL. Il recherche le profil client unique sans joker ou une correspondance non ambiguë du SNI. En présence de plusieurs certificats possibles il ne choisit pas une identité arbitrairement. La date de fin du certificat de la VIP provient de sys/file/ssl-cert. Une échéance non dépassée ne garantit ni la confiance ni la validité du nom. Les réponses paginées et les politiques dynamiques détectées sont refusées. L’héritage incomplet, les profils conditionnels et l’identité sélectionnée pendant une négociation réelle demandent une vérification complémentaire.
 
 Le certificat présenté par le membre ne se déduit pas de l’identité locale du profil Server SSL. Deux options exclusives permettent de relever son échéance.
 
@@ -58,3 +58,9 @@ Le service [tls_watch](f5-tls-events.md) relève automatiquement les échecs de 
 Sur la carte, chaque segment TLS dont le certificat expire dans les 30 prochains jours inclus porte une alerte. Le calcul se fait en UTC à partir d’un relevé de cinq minutes au plus. Une échéance atteinte est classée comme expiration. Un blocage observé reste prioritaire. Sans échéance, avec un relevé futur ou périmé ou sur un segment désactivé, `expires_soon` vaut `null`. Il s’agit d’un indicateur lors du tracé, sans envoi de notification.
 
 La corrélation LTM examine les signaux du même équipement et du même tuple de dix secondes avant à dix secondes après chaque échec. Deux associations distinctes suffisent à rendre le résultat ambigu. Le [test de rotation](../test_tls_watch.py) simule 3 000 ports clients pour un même tuple traduit puis remplace le journal entre deux lectures. Il ne mesure pas les pertes pendant une rotation sur appliance.
+
+## Rapprochement local du SNI
+
+Le connecteur compare les noms sans tenir compte de la casse. Le seul motif générique pris en charge est une étoile remplaçant exactement la première étiquette DNS ASCII. Ainsi, `*.vip.test` correspond à `app.vip.test` et exclut `vip.test` et `a.b.vip.test`. Si un nom exact et un motif correspondent, si plusieurs motifs correspondent ou si un joker est incompréhensible, le profil et l’échéance restent inconnus. En présence d’un joker, aucune sélection par défaut n’est tentée. Un profil déterminé avec plusieurs certificats possibles conserve son nom sans indiquer de certificat ni d’échéance.
+
+Cette convention d’analyse locale ne prédit pas la priorité appliquée par une version de TMOS. Vérifier le profil et le certificat négociés sur équipement. Rejouer les [réponses simulées](../test_bigip_sni.py) avec `python -m unittest test_bigip_sni`.

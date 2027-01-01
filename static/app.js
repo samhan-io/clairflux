@@ -737,6 +737,7 @@ async function equipmentRegistry(search = "") {
     const container = $("#equipment-form");
     container.innerHTML = `<form id="equipment-tls-config"><h3>Collecte des alertes TLS · ${esc(row.id)}</h3>
       <p>Dernière tentative · ${esc(config.last_run || "Aucune")}</p>
+      <p>Dernière lecture réussie · ${esc(config.last_success || "Aucune pour ce réglage")}${config.last_success ? ` · ${config.success_age_seconds === null ? "horloge à vérifier" : `il y a ${esc(config.success_age_seconds)} s`} · lignes retenues : ${esc(config.success_lines)}` : ""}</p>
       <p>Origine · <code>${esc(config.origin)}</code></p><p>État · ${esc(config.status || "Inconnu")} · Politique ${esc(config.base)} · Fiche ${esc(config.revision)}</p>
       <label><input type="checkbox" name="enabled" ${config.enabled ? "checked" : ""}> Activer la collecte automatique</label>
       <div class="equipment-fields">

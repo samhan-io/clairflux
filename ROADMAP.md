@@ -1,6 +1,6 @@
 # Feuille de route officielle de ClairFlux
 
-État du 31 décembre 2026 · Bêta 0.3.9 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
+État du 1er janvier 2027 · Bêta 0.3.9 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
 
 Ce document centralise les travaux connus. Les priorités indiquent un ordre de travail, sans date de livraison promise. Un test sur données synthétiques ne qualifie aucun firmware. Les changements proposés restent soumis à une revue humaine. Le logiciel n’écrit pas sur les équipements.
 
@@ -20,7 +20,10 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 - **F5-01 et TLS-03** · [Préavis de 30 jours](docs/bigip-tls.md), [rotation et réutilisation de ports sur données synthétiques](test_tls_watch.py). Il reste à comparer avec les événements TMOS réels.
 - **IAM-01 et OPS-01** · [Cinq rôles et sept opérations](test_role_matrix.py) après authentification, [charge mixte locale](docs/charge.md). Les essais AD, la collecte simultanée et la mesure mémoire restent ouverts.
 - **NET-02 et CHG-02** · [Comparaison hors ligne des chemins aller](docs/comparer-chemins.md). Le retour et le rattachement aux demandes restent à traiter.
-- **P2** · [Fiches générées depuis le catalogue](docs/catalogue.md). Les capacités et qualifications qui ne figurent pas dans la source restent à renseigner.
+- **TLS-03 et COL-02** · [SNI générique sur une étiquette](docs/bigip-tls.md) et [dernière lecture automatique réussie](docs/f5-tls-events.md) pour BIG-IP. La priorité réelle des profils reste à vérifier sur TMOS.
+- **DB-01** · [Contrôle des écarts entre SQLite et PostgreSQL](docs/registre-postgresql.md) testé après interruption simulée. La restauration coordonnée reste ouverte.
+- **HA-01 et HA-02** · [Matrice synthétique](test_ha_matrix.py) sur les preuves de session en retour asymétrique. Les relevés en basculement réel restent à effectuer.
+- **P2** · [Fiches générées depuis le catalogue](docs/catalogue.md) avec transports et périmètre des pilotes du registre. Les firmwares restent à qualifier.
 
 ## P0 · Conditions à satisfaire avant qualification en production
 

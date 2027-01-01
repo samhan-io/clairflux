@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Lire les profils SSL attachés et les métadonnées publiques de certificat."""
 
+import re
 from datetime import UTC, datetime
 
 from connectors.bigip import _check_virtual_rules, _get, _items, _name
@@ -18,16 +19,38 @@ def _leg(enabled=None):
     }
 
 
+def _dns_name(name):
+    """Limiter le rapprochement générique aux étiquettes DNS ASCII simples."""
+    return 0 < len(name) <= 253 and all(
+        re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+        for label in name.split(".")
+    )
+
+
 def _select(rows, sni):
-    """Sélection prudente sans inférer un SNI depuis le certificat."""
-    if len(rows) == 1:
+    """Rapprochement local sans présumer de la priorité des profils TMOS."""
+    names = [p.get("serverName") for p in rows]
+    if len(rows) == 1 and "*" not in str(names[0]):
         return rows[0]
-    matches = [p for p in rows if sni and str(p.get("serverName", "")).lower() == sni]
+    sni = sni.lower()
+    matches = []
+    wildcard = False
+    for profile, name in zip(rows, names):
+        if not isinstance(name, str):
+            return None
+        name = name.lower()
+        if "*" in name:
+            wildcard = True
+            if not (name.startswith("*.") and _dns_name(name[2:]) and _dns_name(sni)):
+                return None
+            # Une seule étiquette. Ne pas départager un motif et un nom exact.
+            if sni.partition(".")[2] == name[2:]:
+                matches.append(profile)
+        elif sni and name == sni:
+            matches.append(profile)
     if len(matches) == 1:
         return matches[0]
-    if matches or any(
-        "*" in str(p.get("serverName", "")) or "serverName" not in p for p in rows
-    ):
+    if matches or wildcard:
         return None
     defaults = [
         p for p in rows if p.get("sniDefault") is True and p.get("sniRequire") is False

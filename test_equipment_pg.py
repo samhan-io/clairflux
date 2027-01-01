@@ -12,9 +12,27 @@ import app
 import equipment
 import equipment_pg
 from test_equipment import CARD
+from tools.check_registry import check, compare
 
 
 class RegistryBackend(unittest.TestCase):
+    def test_journal_alignment(self):
+        events = [
+            ("a", "ops", "equipment-" + action)
+            for action in ("create", "archive", "restore", "update")
+        ]
+        rows = [("a", n, "ops", n == 2) for n in range(1, 5)]
+        self.assertEqual(compare(events, rows)["differences"], [])
+        for altered, position in (
+            (rows[:-1], 4),
+            (rows[1:], 1),
+            (rows[:1] + [("a", 2, "other", True)], 2),
+            (rows + [("a", 5, "ops", False)], 5),
+        ):
+            self.assertEqual(
+                compare(events, altered)["differences"][0]["first_difference"], position
+            )
+
     def test_manager_separation(self):
         with closing(app.connect(":memory:")) as db:
             app.init(db, False)
@@ -54,8 +72,23 @@ class RegistryBackend(unittest.TestCase):
                     app.init(db, False)
                     bound = equipment_pg.external(db)
                     try:
+                        self.assertEqual(check(path)["differences"], [])
                         self.assertEqual(equipment.list_all(db), [saved])
+                        # PostgreSQL valide la révision, puis SQLite perd son événement.
+                        db.execute("BEGIN")
                         equipment.save(db, dict(saved, archived=True), "ops")
+                        db.rollback()
+                        self.assertEqual(
+                            check(path)["differences"],
+                            [
+                                dict(
+                                    device=CARD["id"],
+                                    first_difference=2,
+                                    events=1,
+                                    revisions=2,
+                                )
+                            ],
+                        )
                         with self.assertRaises(ValueError):
                             equipment.save(db, saved, "ops")
                         self.assertTrue(equipment.summary(db)[0]["archived"])

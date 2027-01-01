@@ -49,6 +49,22 @@ class SettingsTests(unittest.TestCase):
     def read(self):
         return app.api(self.db, "tls_config", self.data, "operator", "admin")
 
+    def test_success_survives_failure_but_not_new_settings(self):
+        self.assertIsNone(self.save()["success_age_seconds"])
+        with patch("tls_watch.ltm_events.fetch", return_value=[]):
+            self.assertTrue(tls_runner.tick(self.path, tls_settings.run))
+        first = self.read()
+        self.assertTrue(first["last_success"])
+        self.assertEqual(first["success_lines"], 0)
+        self.assertGreaterEqual(first["success_age_seconds"], 0)
+        with self.db:
+            self.db.execute("UPDATE tls_jobs SET due=0")
+        with patch("tls_watch.ltm_events.fetch", side_effect=OSError):
+            self.assertTrue(tls_runner.tick(self.path, tls_settings.run))
+        self.assertIn("Échec", self.read()["status"])
+        self.assertEqual(self.read()["last_success"], first["last_success"])
+        self.assertFalse(self.save(generation=1, token="")["last_success"])
+
     def test_api(self):
         result = self.save()
         self.assertTrue(result["has_token"])

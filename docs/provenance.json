@@ -68,8 +68,8 @@
   "static/app.js": {
     "license": "GPL-3.0-only",
     "origin": "Interface de gestion, registre et synthèse des politiques ClairFlux",
-    "reviewed": "2026-12-31",
-    "sha256": "657a14983d48eb7f3defd52f726dbfc8e97095ae18f8f34c8dc552f8a3b00d77"
+    "reviewed": "2027-01-01",
+    "sha256": "a465def985c281a286eb9dd98aa1dc5bd01aaa8bc7507ed24ee8a667183928fb"
   },
   "static/icons.js": {
     "license": "GPL-3.0-only",
