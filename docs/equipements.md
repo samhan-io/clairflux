@@ -11,7 +11,7 @@ Sur une [instance serveur](exploitation.md), ouvrir **Vue d’ensemble → Équi
 
 ## Tester la connexion et collecter maintenant
 
-Sur le serveur, un administrateur ouvre une fiche active en transport API et vérifie l’adresse HTTPS affichée. Sélectionner **Tester la connexion** pour vérifier une lecture authentifiée ou **Collecter maintenant** pour relever la configuration. Saisir le secret de lecture dans le formulaire de l’action, puis confirmer. Les identifiants de cette opération ne sont pas enregistrés. La validation HTTPS utilise les autorités de confiance du serveur.
+Sur le serveur, un administrateur ouvre une fiche active en transport API et vérifie l’adresse HTTPS affichée. Sélectionner **Tester la connexion** pour vérifier une lecture authentifiée ou **Collecter maintenant** pour relever la configuration. Utiliser les identifiants enregistrés ou décocher cette option pour saisir un secret ponctuel. Un secret ponctuel ne remplace jamais celui du coffre. La validation HTTPS utilise les autorités de confiance du serveur.
 
 | Fiche | Test de lecture | Collecte de configuration |
 | --- | --- | --- |
@@ -25,6 +25,35 @@ Les options avancées reprennent les paramètres des [pilotes API](collecte.md).
 En cas d’échec, consulter l’étape, la durée et les conseils affichés. Une erreur DNS concerne le nom de gestion, une erreur TLS concerne le canal de gestion. Un refus HTTP 401 ou 403 invite à vérifier l’identité ou les droits de lecture. Une lecture réussie ne valide pas toutes les options de collecte. Les réponses et exceptions inconnues sont masquées pour éviter de divulguer des secrets. Les fiches archivées, SSH et les autres technologies restent hors de ce parcours.
 
 Pour les [alertes TLS BIG-IP](f5-tls-events.md), ouvrir **Collecte TLS** dans la fiche. Les deux actions de ce panneau utilisent la source déjà activée et enregistrée. En mode syslog, le test vérifie la lecture du fichier local. La collecte immédiate enregistre les nouveaux événements sans créer de proposition. Les autres constructeurs disposent des actions de configuration du tableau, sans ce diagnostic LTM.
+
+## Identifiants et planification
+
+Sur le serveur intégré ou dans son conteneur, ouvrez **Équipements → Identifiants et planification** avec un compte administrateur. Les deux collectes sont désactivées par défaut. Aucun processus supplémentaire n’est nécessaire.
+
+1. Vérifiez l’origine HTTPS, la révision et le contexte. Saisissez un jeton de lecture pour BIG-IP, FortiGate ou PAN-OS. Pour Stormshield SNS, fournissez le nom d’utilisateur et le mot de passe ensemble. Vous pouvez enregistrer uniquement les identifiants puis utiliser **Tester la connexion**.
+2. Cochez **Configuration**, **Routage** ou les deux. Les intervalles sont indépendants, de 5 à 10 080 minutes. Les valeurs proposées sont 60 minutes pour la configuration et 15 pour les routes. Les paramètres complémentaires sont dans **Options avancées**. N’y inscrivez jamais de secret.
+3. Déclarez les passerelles avec une ligne par adresse, par exemple `192.0.2.1 = R1` ou `2001:db8::1 = R2`. La cible doit exister dans la topologie. Vérifiez le périmètre et les familles avant toute décision.
+4. Cliquez sur **Enregistrer**. Une nouvelle collecte est immédiatement éligible. **Actualiser** recharge les réglages, l’état et les horaires locaux du navigateur. Les lectures sont séquentielles, une source lente peut donc décaler la suivante. L’intervalle court à partir de la fin de chaque tentative, y compris en cas d’erreur. Une réservation interrompue peut durer cinq minutes.
+5. Ouvrez **Changements** pour examiner les écarts. Une demande identique déjà en attente est réutilisée. Les deux lectures peuvent produire deux propositions distinctes. Si la première est acceptée, les autres propositions fondées sur l’ancienne version deviennent obsolètes. Les lectures suivantes repartent de la politique acceptée. Aucune modification n’est appliquée sur les équipements.
+
+| Fiche API | Configuration | Routage |
+| --- | --- | --- |
+| BIG-IP LTM | VIP nommées, pools et membres. Un chemin de VIP par ligne, par exemple `/Common/web`. | Routes statiques. En présence de Route Domains, vérifier le châssis et les correspondances dans les deux sections. |
+| FortiGate | Politiques du VDOM de la fiche ou `root`. | Routes relevées par FortiOS Monitor en IPv4, IPv6 ou les deux. |
+| PAN-OS | Règles du VSYS de la fiche ou `vsys1`. | Routes du routeur virtuel indiqué. Vérifier le nom proposé `default`. |
+| Stormshield SNS | Règles du slot actif et correspondances d’objets éventuelles. | Routes statiques pour la famille choisie. |
+
+Ces collectes produisent les projections couvertes par les [pilotes API](compatibilite.md). Elles ne constituent pas une sauvegarde intégrale du système. La [collecte des alertes TLS BIG-IP](f5-tls-events.md) conserve ses propres réglages et son propre jeton.
+
+### Rotation, suspension et restauration
+
+Laissez les champs d’accès vides pour conserver le secret. Pour le remplacer, saisissez les nouveaux identifiants puis enregistrez. Décochez une collecte pour la suspendre en conservant ses dernières options validées. **Effacer les identifiants enregistrés** supprime le secret actif et les deux planifications. Toute modification ou tout archivage de la fiche via l’interface les invalide aussi. Révoquez les anciens accès sur l’équipement séparément. Les sauvegardes antérieures peuvent encore contenir d’anciens identifiants chiffrés.
+
+Les demandes sont attribuées à l’administrateur qui a enregistré la planification. Après un changement de ses droits ou un renouvellement de son compte dans ClairFlux, un administrateur doit valider à nouveau les réglages. Une révision, une réservation ou une version de politique devenue obsolète en cours de lecture empêche l’enregistrement du résultat.
+
+Même avec un registre PostgreSQL, le serveur conserve ses planifications et ses identifiants chiffrés dans SQLite. Le [coffre](../device_vault.py) utilise AES-256-GCM et lie le secret à l’identifiant, l’origine HTTPS, la révision et le pilote. La clé locale partagée avec le coffre TLS se trouve dans `<base SQLite>.tls-vault/master.key`. Protégez le répertoire de données et sauvegardez la clé séparément. Une copie complète du volume peut contenir à la fois la clé et la base. Sans la clé, les identifiants devront être saisis à nouveau. Avant de redémarrer une instance restaurée, vérifiez ses accès réseau, car les lectures échues reprennent au démarrage.
+
+Vérifications sur données synthétiques · [coffre](../test_device_vault.py) · [pilotes](../test_device_reads.py) · [planification](../test_device_schedule.py) · [concurrence et reprise](../test_device_runner.py).
 
 ## Collecte contrôlée
 

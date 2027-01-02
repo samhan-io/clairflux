@@ -704,14 +704,16 @@ async function equipmentRegistry(search = "") {
     );
 
     $("#equipment-list").innerHTML = rows.length
-      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${state.role === "admin" && item.technology === "f5-bigip-ltm" && item.transport === "api" && !item.archived ? `<button type="button" data-equipment-tls="${i}">Collecte TLS</button>` : ""} ${state.role === "admin" && item.transport === "api" && !item.archived && supported.has(item.technology) ? `<button type="button" data-device-test="${i}">Tester la connexion</button> <button type="button" data-device-collect="${i}">Collecter maintenant</button>` : ""} ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
+      ? `<div class="equipment-list">${rows.map((item, i) => `<article><strong>${esc(item.id)}</strong> ${item.archived ? "· Archivé" : ""}<p>${esc(products.get(item.technology) || item.technology)} · ${esc(item.host.includes(":") ? "[" + item.host + "]" : item.host)}:${item.port} · Rév. ${item.revision} · ${esc(item.transport.toUpperCase())}</p><p>${esc([item.model, item.release, item.site, item.context].filter(Boolean).join(" · "))}</p><div class="equipment-actions"><button type="button" data-equipment-history="${i}">Historique</button> ${state.role === "admin" && item.technology === "f5-bigip-ltm" && item.transport === "api" && !item.archived ? `<button type="button" data-equipment-tls="${i}">Collecte TLS</button>` : ""} ${state.role === "admin" && item.transport === "api" && !item.archived && supported.has(item.technology) ? `<button type="button" data-device-schedule="${i}">Identifiants et planification</button> <button type="button" data-device-test="${i}">Tester la connexion</button> <button type="button" data-device-collect="${i}">Collecter maintenant</button>` : ""} ${admin ? `<button type="button" data-equipment-edit="${i}">Modifier</button> <button type="button" data-equipment-archive="${i}">${item.archived ? "Restaurer" : "Archiver"}</button>` : ""}</div></article>`).join("")}</div>`
       : "<p>Aucun équipement trouvé.</p>";
+    for (const b of box.querySelectorAll("[data-device-schedule]"))
+      b.onclick = () => scheduleConfig(rows[+b.dataset.deviceSchedule]).catch(error);
     for (const b of box.querySelectorAll("[data-device-test]"))
       b.onclick = () =>
-        deviceAction(rows[+b.dataset.deviceTest], "device_test");
+        deviceAction(rows[+b.dataset.deviceTest], "device_test").catch(error);
     for (const b of box.querySelectorAll("[data-device-collect]"))
       b.onclick = () =>
-        deviceAction(rows[+b.dataset.deviceCollect], "device_collect");
+        deviceAction(rows[+b.dataset.deviceCollect], "device_collect").catch(error);
     for (const b of box.querySelectorAll("[data-equipment-tls]"))
       b.onclick = () => tlsConfig(rows[+b.dataset.equipmentTls]).catch(error);
     for (const b of box.querySelectorAll("[data-equipment-edit]"))
@@ -798,7 +800,17 @@ async function equipmentRegistry(search = "") {
     const step=({network:"Réseau",dns:"DNS",tls:"TLS",http:"HTTP",validation:"Validation",internal:"Serveur",api:"API"})[result.stage] || result.stage;
     container.innerHTML = `<article class="device-diagnostic" data-status="${result.ok ? "success" : "error"}"><strong>${result.ok ? "Opération réussie" : "Opération impossible"}</strong>${result.stage ? `<p>Étape · ${esc(step)}</p>` : ""}<p>${esc(result.message || "Aucun détail communiqué.")}</p>${result.hint ? `<p>${esc(result.hint)}</p>` : ""}${details.map((detail) => `<p>${esc(detail)}</p>`).join("")}</article>`;
   }
-  function deviceAction(row, action) {
+  function loadingPanel() {
+    const marker = document.createElement("p");
+    marker.textContent = "Chargement de la fiche…";
+    $("#equipment-form").replaceChildren(marker);
+    return marker;
+  }
+  async function deviceAction(row, action) {
+    const marker = loadingPanel();
+    const saved = await api("device_schedule", { id: row.id });
+    if (!marker.isConnected) return;
+    if (row.revision !== saved.revision) throw Error("Fiche modifiée. Rouvrez les équipements.");
     const container = $("#equipment-form");
     const options =
       action === "device_test"
@@ -831,8 +843,20 @@ async function equipmentRegistry(search = "") {
       row.port;
     const title =
       action === "device_test" ? "Tester la connexion" : "Collecter maintenant";
-    container.innerHTML = `<form id="equipment-device-action"><h3>${title} · ${esc(row.id)}</h3><p>Origine · <code>${esc(origin)}</code> · Révision ${esc(row.revision)} · Politique ${esc(state.current)}</p><p>${action === "device_collect" ? "La collecte prépare une proposition soumise au processus de validation." : "Le test vérifie l’accès sans modifier la politique."}</p><div class="equipment-fields">${row.technology === "stormshield-sns" ? '<label>Utilisateur<input name="username" required maxlength="128" autocomplete="username"></label>' : '<input type="hidden" name="username" value="">'}<label>${row.technology === "stormshield-sns" ? "Mot de passe" : "Jeton API"}<input name="secret" type="password" required maxlength="4096" autocomplete="new-password"></label></div>${action === "device_collect" && row.technology === "f5-bigip-ltm" ? '<label>Serveurs virtuels<textarea name="virtuals" rows="3" placeholder="/Common/web"></textarea></label>' : ""}<details ${action === "device_test" ? "hidden" : ""}><summary>Options avancées</summary><label>Paramètres JSON<textarea name="options" rows="5" spellcheck="false"></textarea></label></details>${action === "device_collect" ? `<p>${esc(guidance)}</p>` : ""}<p>Le secret est utilisé pour cette opération.</p><div id="equipment-device-result" aria-live="polite"></div><div class="actions"><button type="button" id="equipment-device-cancel">Fermer</button><button type="submit" class="primary">${title}</button></div></form>`;
+    container.innerHTML = `<form id="equipment-device-action"><h3>${title} · ${esc(row.id)}</h3><p>Origine · <code>${esc(origin)}</code> · Révision ${esc(row.revision)} · Politique ${esc(state.current)}</p><p>${action === "device_collect" ? "La collecte prépare une proposition soumise au processus de validation." : "Le test vérifie l’accès sans modifier la politique."}</p>${saved.has_secret ? '<label><input name="use_saved" type="checkbox" checked> Utiliser les identifiants enregistrés</label>' : ''}<div class="equipment-fields">${row.technology === "stormshield-sns" ? '<label>Utilisateur<input name="username" maxlength="128" autocomplete="username"></label>' : '<input type="hidden" name="username" value="">'}<label>${row.technology === "stormshield-sns" ? "Mot de passe" : "Jeton API"}<input name="secret" type="password" maxlength="4096" autocomplete="new-password"></label></div>${action === "device_collect" && row.technology === "f5-bigip-ltm" ? '<label>Serveurs virtuels<textarea name="virtuals" rows="3" placeholder="/Common/web"></textarea></label>' : ""}<details ${action === "device_test" ? "hidden" : ""}><summary>Options avancées</summary><label>Paramètres JSON<textarea name="options" rows="5" spellcheck="false"></textarea></label></details>${action === "device_collect" ? `<p>${esc(guidance)}</p>` : ""}<p>Le secret est utilisé pour cette opération.</p><div id="equipment-device-result" aria-live="polite"></div><div class="actions"><button type="button" id="equipment-device-cancel">Fermer</button><button type="submit" class="primary">${title}</button></div></form>`;
     const form = $("#equipment-device-action");
+    const useSaved = form.elements.use_saved;
+    function updateSecretMode() {
+      const usingSaved = !!useSaved?.checked;
+      form.elements.secret.required = !usingSaved;
+      form.elements.secret.disabled = usingSaved;
+      if (row.technology === "stormshield-sns") {
+        form.elements.username.required = !usingSaved;
+        form.elements.username.disabled = usingSaved;
+      }
+    }
+    if (useSaved) useSaved.onchange = updateSecretMode;
+    updateSecretMode();
     form.elements.options.value = JSON.stringify(options, null, 2);
     if (form.elements.virtuals)
       form.elements.virtuals.value = (state.topology.virtuals || [])
@@ -865,9 +889,7 @@ async function equipmentRegistry(search = "") {
       const button = form.querySelector('[type="submit"]');
       const secret = form.elements.secret.value;
       const sanitize = (text) =>
-        String(text || "")
-          .split(secret)
-          .join("[masqué]");
+        secret ? String(text || "").split(secret).join("[masqué]") : String(text || "");
       button.disabled = true;
       try {
         const result = await api(action, {
@@ -876,7 +898,9 @@ async function equipmentRegistry(search = "") {
           base: state.current,
           origin,
           username: form.elements.username.value,
-          secret: form.elements.secret.value,
+          secret: useSaved?.checked ? "" : form.elements.secret.value,
+          use_saved: !!useSaved?.checked,
+          generation: saved.generation,
           options: parsed,
         });
         if (!form.isConnected) return;
@@ -900,8 +924,157 @@ async function equipmentRegistry(search = "") {
       }
     };
   }
+  async function scheduleConfig(row) {
+    const marker = loadingPanel();
+    const settings = await api("device_schedule", { id: row.id });
+    if (!marker.isConnected) return;
+    if (row.revision !== settings.revision) throw Error("Fiche modifiée. Rouvrez les équipements.");
+    const container = $("#equipment-form");
+    const routeHint = {
+      "f5-bigip-ltm": "Les passerelles doivent être associées à des équipements ClairFlux. Le pilote lit les routes statiques BIG-IP.",
+      "fortinet-fortigate": "Indiquez les familles et les correspondances de passerelles pour le VDOM choisi.",
+      "palo-alto-panos": "Indiquez le routeur virtuel et les correspondances de passerelles.",
+      "stormshield-sns": "Choisissez une famille IPv4 ou IPv6 et renseignez les correspondances de passerelles.",
+    }[row.technology];
+    const context = row.context;
+    const defaultOptions = {
+      "f5-bigip-ltm": {config: {virtuals:(state.topology.virtuals||[]).filter(v=>v.device===row.id && v.id.startsWith("/")).map(v=>v.id)}, routes: {gateways:{}}},
+      "fortinet-fortigate": {config: {vdom:context || "root"}, routes: {vdom:context || "root", families:[4,6], gateways:{}}},
+      "palo-alto-panos": {config: {vsys:context || "vsys1"}, routes: {virtual_router:"default", gateways:{}}},
+      "stormshield-sns": {config: {}, routes: {family:"ipv4", gateways:{}}},
+    }[row.technology];
+    if(row.technology === "f5-bigip-ltm" && context && /^\d+$/.test(context)) {
+      const domains={chassis:state.topology.profiles[row.id]?.chassis || row.id, route_domain:Number(context), domains:{[context]:row.id}};
+      Object.assign(defaultOptions.config,domains);
+      Object.assign(defaultOptions.routes,domains);
+    }
+    const localDate = (stamp) => new Date(stamp).toLocaleString("fr-FR", {
+      dateStyle: "short", timeStyle: "medium",
+    });
+    const schedule = (scope, title) => {
+      const task = settings[scope];
+      return `<fieldset data-schedule-scope="${scope}"><legend>${esc(title)}</legend>
+        <p>État · ${esc(task.status || "Désactivée")}</p>
+        <p>Dernière tentative · ${task.last_run ? esc(localDate(task.last_run)) : "Aucune"}<br>Prochaine tentative · ${task.next_run ? esc(localDate(task.next_run)) : "Non planifiée"}</p>
+        <label><input type="checkbox" name="${scope}_enabled" ${task.enabled ? "checked" : ""}> Activer cette collecte</label>
+        <label>Intervalle en minutes<input type="number" name="${scope}_minutes" min="5" max="10080" required value="${Number(task.minutes) || 60}"></label>
+        ${scope === "config" && row.technology === "f5-bigip-ltm" ? '<label>Serveurs virtuels · un chemin par ligne<textarea name="vip_list" rows="2" placeholder="/Common/web"></textarea></label>' : ""}
+        ${scope === "routes" ? '<label>Passerelles · une association par ligne<textarea name="gateway_list" rows="3" placeholder="192.0.2.1 = R1"></textarea></label>' : ""}
+        ${scope === "routes" && row.technology === "palo-alto-panos" ? '<label>Routeur virtuel<input name="router" autocomplete="off"></label>' : ""}
+        ${scope === "routes" && row.technology === "fortinet-fortigate" ? '<label>Familles<select name="families"><option value="4,6">IPv4 et IPv6</option><option value="4">IPv4</option><option value="6">IPv6</option></select></label>' : ""}
+        ${row.technology === "stormshield-sns" ? `<label>Famille<select name="${scope}_family"><option value="ipv4">IPv4</option><option value="ipv6">IPv6</option></select></label>` : ""}
+        <details><summary>Options avancées</summary><label>Paramètres complémentaires JSON<textarea name="${scope}_options" rows="4" spellcheck="false"></textarea></label></details>
+        ${scope === "routes" ? `<p>${esc(routeHint)}</p>` : ""}</fieldset>`;
+    };
+    container.innerHTML = `<form id="equipment-schedule"><h3>Identifiants et planification · ${esc(row.id)}</h3>
+      <p>Origine HTTPS · <code>${esc(settings.origin)}</code> · Révision ${esc(settings.revision)}</p>
+      <p>${settings.has_secret ? "Identifiants enregistrés. Laissez les champs vides pour les conserver." : "Aucun secret enregistré pour cette fiche."}</p>
+      <div class="equipment-fields">${row.technology === "stormshield-sns" ? '<label>Utilisateur<input name="username" maxlength="128" autocomplete="username"></label>' : '<input type="hidden" name="username" value="">'}
+      <label>${row.technology === "stormshield-sns" ? "Mot de passe" : "Jeton API"}<input name="secret" type="password" maxlength="4096" autocomplete="new-password"></label></div>
+      <label><input type="checkbox" name="clear"> Effacer les identifiants enregistrés</label>
+      <p>Les propositions créées par les collectes doivent être examinées avant validation. Les intervalles vont de 5 à 10 080 minutes. La première lecture démarre après enregistrement. Horaires locaux du navigateur. Effacer les identifiants désactive les deux collectes.</p>
+      ${schedule("config", "Configuration")}${schedule("routes", "Routage")}
+      <div id="equipment-schedule-result" aria-live="polite"></div>
+      <div class="actions"><button type="button" id="equipment-schedule-cancel">Fermer</button><button type="button" id="equipment-schedule-refresh">Actualiser</button><button type="submit" class="primary">Enregistrer</button></div></form>`;
+    const form = $("#equipment-schedule");
+    form.scrollIntoView({block:"start"});
+    const optionsFor = (scope) => Object.keys(settings[scope].options || {}).length ? settings[scope].options : defaultOptions[scope];
+    const fields = form.elements;
+    const cfg = {...optionsFor("config")}, rt = {...optionsFor("routes")};
+    if(fields.vip_list){
+      fields.vip_list.value = (cfg.virtuals||[]).join("\n");
+      delete cfg.virtuals;
+    }
+    fields.gateway_list.value = Object.entries(rt.gateways||{}).map(([ip,name])=>ip+" = "+name).join("\n");
+    delete rt.gateways;
+    if(fields.router){
+      fields.router.value = rt.virtual_router||"default";
+      delete rt.virtual_router;
+    }
+    if(fields.families){
+      fields.families.value = [...(rt.families||[4])].sort().join(",");
+      delete rt.families;
+    }
+    if(fields.config_family){
+      fields.config_family.value = cfg.family||"ipv4";
+      fields.routes_family.value = rt.family||"ipv4";
+      delete cfg.family;
+      delete rt.family;
+    }
+    fields.config_options.value = JSON.stringify(cfg,null,2);
+    fields.routes_options.value = JSON.stringify(rt,null,2);
+    const lines = (input)=>input.value.split("\n").map(v=>v.trim()).filter(Boolean);
+    const message = form.querySelector("#equipment-schedule-result");
+    form.elements.clear.onchange = () => {
+      if (form.elements.clear.checked) {
+        form.elements.config_enabled.checked = false;
+        form.elements.routes_enabled.checked = false;
+      }
+    };
+    $("#equipment-schedule-cancel").onclick = () => (container.innerHTML = "");
+    $("#equipment-schedule-refresh").onclick = () => scheduleConfig(row).catch(error);
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      let config, routes;
+      try {
+        config = !fields.config_enabled.checked ? {} : JSON.parse(form.elements.config_options.value);
+        routes = !fields.routes_enabled.checked ? {} : JSON.parse(form.elements.routes_options.value);
+        if (!config || Array.isArray(config) || typeof config !== "object" || !routes || Array.isArray(routes) || typeof routes !== "object") throw Error();
+      } catch {
+        showDiagnostic(message, {ok:false, message:"Les options de chaque collecte doivent former un objet JSON valide."});
+        return;
+      }
+      if(fields.vip_list) config.virtuals = lines(fields.vip_list);
+      if(fields.router) routes.virtual_router = fields.router.value.trim();
+      if(fields.families) routes.families = fields.families.value.split(",").map(Number);
+      if(fields.config_family){
+        config.family=fields.config_family.value;
+        routes.family=fields.routes_family.value;
+      }
+      routes.gateways=Object.create(null);
+      if(fields.routes_enabled.checked){
+        for(const entry of lines(fields.gateway_list)){
+          const separator=entry.indexOf("=");
+          const ip=entry.slice(0,separator).trim(), target=entry.slice(separator+1).trim();
+          if(separator<=0 || !target || Object.hasOwn(routes.gateways,ip)){
+            showDiagnostic(message,{ok:false,message:"Passerelle invalide ou dupliquée. Utilisez une ligne par adresse, par exemple 192.0.2.1 = R1."});
+            return;
+          }
+          routes.gateways[ip]=target;
+        }
+      }
+      if (form.elements.clear.checked && (form.elements.config_enabled.checked || form.elements.routes_enabled.checked)) {
+        showDiagnostic(message, {ok:false, message:"Décochez les deux collectes avant d’effacer les identifiants."});
+        return;
+      }
+      if (form.elements.clear.checked && (form.elements.secret.value || form.elements.username.value)) {
+        showDiagnostic(message, {ok:false, message:"Décochez l’effacement ou videz les champs d’identifiants."});
+        return;
+      }
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      try {
+        await api("save_device_schedule", {
+          id: row.id, revision: settings.revision, generation: settings.generation,
+          origin: settings.origin, username: form.elements.username.value,
+          secret: form.elements.secret.value, clear: form.elements.clear.checked,
+          config: {enabled: form.elements.config_enabled.checked, minutes:Number(form.elements.config_minutes.value), options:config},
+          routes: {enabled: form.elements.routes_enabled.checked, minutes:Number(form.elements.routes_minutes.value), options:routes},
+        });
+        if (form.isConnected) await scheduleConfig(row);
+      } catch (e) {
+        showDiagnostic(message, {ok:false,message:e.message});
+      } finally {
+        form.elements.secret.value = "";
+        button.disabled = false;
+      }
+    };
+    form.scrollIntoView({block:"nearest"});
+  }
   async function tlsConfig(row) {
+    const marker = loadingPanel();
     const config = await api("tls_config", { id: row.id });
+    if (!marker.isConnected) return;
     if (row.revision !== config.revision)
       throw Error("Fiche modifiée. Rouvrez les équipements.");
     const container = $("#equipment-form");

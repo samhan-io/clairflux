@@ -22,6 +22,8 @@ import access_review
 import adapters
 import compliance
 import demo_ha
+import device_runner
+import device_schedule
 import engine
 import equipment
 import equipment_drivers
@@ -102,6 +104,7 @@ def init(db, demo_mode=True):
     if not demo_mode:
         equipment.init(db)
         tls_settings.init(db)
+        device_schedule.init(db)
     db.commit()
 
 
@@ -198,6 +201,10 @@ def api(db, route, data, user="demo", role="demo", cache=None):
         if role != "admin":
             raise PermissionError
         return access_review.report(db, data["days"])
+    if route in ("device_schedule", "save_device_schedule"):
+        return device_schedule.configure(
+            db, data, user, role, route == "save_device_schedule"
+        )
     if route in ("tls_config", "save_tls_config"):
         return tls_settings.configure(db, data, user, role, route == "save_tls_config")
     if route in ("equipment", "equipment_history", "save_equipment"):
@@ -210,6 +217,7 @@ def api(db, route, data, user="demo", role="demo", cache=None):
             if not identity.permissions(role)["equipment_write"]:
                 raise PermissionError
             saved = equipment.save(db, data, user)
+            device_schedule.invalidate(db, saved["id"])
             # Une adresse modifiée ne doit jamais hériter du jeton précédent.
             db.execute(
                 "UPDATE tls_jobs SET enabled=0,sealed='',generation=generation+1,status='changed' WHERE device=?",
@@ -701,6 +709,7 @@ def create_app(filename, origin, demo=False):
                         "logout",
                         "save_equipment",
                         "save_tls_config",
+                        "save_device_schedule",
                     )
                     else "BEGIN"
                 )
@@ -795,7 +804,11 @@ if __name__ == "__main__":
         logger.info("Origine %s, démonstration=%s", origin, args.demo)
         if args.open:
             webbrowser.open(origin)
-        stop = None if args.demo else tls_runner.start(filename)
+        workers = (
+            []
+            if args.demo
+            else [tls_runner.start(filename), device_runner.start(filename)]
+        )
         try:
             serve(
                 application,
@@ -806,5 +819,5 @@ if __name__ == "__main__":
                 expose_tracebacks=False,
             )
         finally:
-            if stop:
-                stop.set()
+            for worker in workers:
+                worker.set()

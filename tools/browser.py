@@ -567,7 +567,7 @@ def check():
             assert not page.locator("[name=tls_event]").input_value()
             navigate(page, "Équipements")
             assert not page.locator(
-                "[data-equipment-tls], [data-device-test], [data-device-collect]"
+                "[data-equipment-tls], [data-device-test], [data-device-collect], [data-device-schedule]"
             ).count()
             navigate(page, "Fermer")
             navigate(page, "Déconnexion")
@@ -594,6 +594,45 @@ def check():
                 action.locator('[data-status="error"]').wait_for()
             assert "HTTP 403" in action.inner_text()
             assert "fake-key" not in action.inner_text()
+            page.locator("[data-device-schedule]").click()
+            schedule = page.locator("#equipment-schedule")
+            schedule.locator("[name=secret]").fill("test-schedule-secret")
+            schedule.locator("[name=config_enabled]").check()
+            schedule.locator("[name=config_minutes]").fill("30")
+            schedule.locator("[name=vip_list]").fill("/Common/web")
+            schedule.locator("[name=routes_enabled]").check()
+            schedule.locator("[name=routes_minutes]").fill("15")
+            schedule.locator("[name=gateway_list]").fill("10.0.0.1 = R1")
+            schedule.locator('[type="submit"]').click()
+            page.get_by_text("Identifiants enregistrés.", exact=False).wait_for()
+            page.locator("#equipment-schedule-cancel").click()
+            page.locator("[data-device-schedule]").click()
+            schedule = page.locator("#equipment-schedule")
+            assert schedule.locator("[name=config_enabled]").is_checked()
+            assert schedule.locator("[name=routes_enabled]").is_checked()
+            assert schedule.locator("[name=config_minutes]").input_value() == "30"
+            assert schedule.locator("[name=routes_minutes]").input_value() == "15"
+            assert schedule.locator("[name=vip_list]").input_value() == "/Common/web"
+            assert (
+                schedule.locator("[name=gateway_list]").input_value() == "10.0.0.1 = R1"
+            )
+            assert not schedule.locator("[name=secret]").input_value()
+            page.locator("[data-device-test]").click()
+            action = page.locator("#equipment-device-action")
+            assert action.locator("[name=use_saved]").is_checked()
+            assert action.locator("[name=secret]").is_disabled()
+            with patch("connectors.Client.request", return_value=b'{"items":[]}'):
+                action.locator('[type="submit"]').click()
+                action.locator('[data-status="success"]').wait_for()
+            assert "test-schedule-secret" not in action.inner_text()
+            page.locator("[data-device-schedule]").click()
+            schedule = page.locator("#equipment-schedule")
+            schedule.locator("[name=clear]").check()
+            assert not schedule.locator("[name=config_enabled]").is_checked()
+            assert not schedule.locator("[name=routes_enabled]").is_checked()
+            schedule.locator('[type="submit"]').click()
+            page.get_by_text("Aucun secret enregistré", exact=False).wait_for()
+            print("PASS identifiants, planification et réutilisation ponctuelle")
             page.locator("[data-equipment-tls]").click()
             form = page.locator("#equipment-tls-config")
             form.locator("[name=mode]").select_option("syslog")

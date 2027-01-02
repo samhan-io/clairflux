@@ -1508,3 +1508,39 @@ body:has(.expanded) {
 #equipment-tls-config .actions {
   flex-wrap: wrap;
 }
+
+#equipment-schedule {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #f3f8fa;
+  border: 1px solid #c8d8df;
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+#equipment-schedule :is(h3, p, .actions) {
+  margin: 0;
+}
+#equipment-schedule fieldset {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid #c8d8df;
+  border-radius: 0.5rem;
+}
+#equipment-schedule legend {
+  padding: 0 0.3rem;
+  font-weight: 650;
+}
+#equipment-schedule textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  font-family: monospace;
+}
+#equipment-schedule .actions {
+  flex-wrap: wrap;
+}

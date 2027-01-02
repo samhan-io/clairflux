@@ -224,6 +224,8 @@ def submit_change(
     equipment_transport="api",
     admin_session=None,
     expected_base=None,
+    scheduled=None,
+    credential_generation=None,
 ):
     """Réconcilier une projection nommée sans effacer les autres services."""
     actor = identity.username(account)
@@ -231,7 +233,17 @@ def submit_change(
     with closing(sqlite3.connect(uri, uri=True, timeout=8)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN IMMEDIATE")
-        if admin_session is None:
+        if scheduled is not None:
+            import device_schedule
+
+            plan, _ = device_schedule.approved(db, device, *scheduled)
+            if (
+                plan["actor"] != actor
+                or plan["kind"] != kind
+                or plan["revision"] != equipment_revision
+            ):
+                raise PermissionError
+        elif admin_session is None:
             _authorize(db, actor)
         elif (
             identity.session(db, admin_session) != (actor, "admin")
@@ -242,7 +254,17 @@ def submit_change(
         if equipment_revision is not None:
             _registered_equipment(db, device, equipment_revision, equipment_transport)
         active, base = app.fetch(db)
-        if admin_session is not None and base != expected_base:
+        if (
+            credential_generation is not None
+            and not db.execute(
+                "SELECT 1 FROM device_plans WHERE device=? AND generation=? AND sealed<>''",
+                (device, credential_generation),
+            ).fetchone()
+        ):
+            raise PermissionError
+        if (
+            admin_session is not None or scheduled is not None
+        ) and base != expected_base:
             raise ValueError("Politique modifiée pendant la collecte.")
 
         def finish(status, version):

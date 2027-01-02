@@ -9,6 +9,7 @@ import collect
 import connectors
 import device_drivers
 import device_errors
+import device_schedule
 import identity
 import tls_settings
 
@@ -85,13 +86,26 @@ def _options(card, kind, data, test):
 
 
 def _device(path, data, user, session, test):
+    use_saved = data.get("use_saved", False)
+    if type(use_saved) is not bool:
+        raise InvalidAction("Choix des identifiants invalide.")
     with closing(app.connect(path)) as db:
         db.execute("BEGIN")
         card, kind, origin = _check(db, data, user, session)
+        if use_saved:
+            try:
+                login, secret = device_schedule.credentials(
+                    db, path, card, origin, kind, data.get("generation")
+                )
+            except ValueError:
+                raise InvalidAction(
+                    "Identifiants indisponibles. Rouvrez la fiche ou renouvelez le secret."
+                ) from None
+        else:
+            secret = data.get("secret")
+            login = data.get("username", "")
     device = card["id"]
     options = _options(card, kind, data, test)
-    secret = data.get("secret")
-    login = data.get("username", "")
     if (
         not isinstance(secret, str)
         or not 1 <= len(secret) <= 4096
@@ -110,6 +124,10 @@ def _device(path, data, user, session, test):
         with closing(app.connect(path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             _check(db, data, user, session)
+            if use_saved:
+                device_schedule.credentials(
+                    db, path, card, origin, kind, data["generation"]
+                )
             identity.event(db, user, "device-test-ok", device)
         return ["Lecture authentifiée réussie. Aucun relevé enregistré.", origin]
     incoming = device_drivers.fetch(client, kind, options)
@@ -129,6 +147,7 @@ def _device(path, data, user, session, test):
         equipment_revision=card["revision"],
         admin_session=session,
         expected_base=data["base"],
+        credential_generation=data["generation"] if use_saved else None,
     )
     count = (
         f"{len(incoming['virtuals'])} VIP traitée(s)"

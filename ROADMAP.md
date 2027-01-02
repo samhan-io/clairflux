@@ -1,6 +1,6 @@
 # Feuille de route officielle de ClairFlux
 
-État du 1er janvier 2027 · Bêta 0.3.10 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
+État du 2 janvier 2027 · Bêta 0.3.11 · [Compatibilité par technologie](docs/compatibilite.md) · [Versions livrées](NOUVEAUTES.md) · [Contribuer](CONTRIBUTING.md)
 
 Ce document centralise les travaux connus. Les priorités indiquent un ordre de travail, sans date de livraison promise. Un test sur données synthétiques ne qualifie aucun firmware. Les changements proposés restent soumis à une revue humaine. Le logiciel n’écrit pas sur les équipements.
 
@@ -54,7 +54,8 @@ Ce document centralise les travaux connus. Les priorités indiquent un ordre de 
 - [ ] **TLS-03** Qualifier les formats par version TMOS sur appliance, tester les rotations sous charge et les réutilisations de ports sur équipement. Traiter héritage, certificats multiples, SNI générique, mTLS, chaînes intermédiaires, révocation, profils dynamiques et politiques L7.
 - [ ] **NET-02** Étendre les décisions par zones, applications, VRF, PBR et routes apprises. Identifier les ambiguïtés de ports, bindings CGNAT et traductions intercontextes. Comparer les chemins avant et après changement.
 - [ ] **HA-02** Automatiser les relevés de synchronisation et de sessions BIG-IP et SNS. Distinguer santé du cluster, synchronisation de configuration et état de session.
-- [ ] **COL-02** Étendre les pilotes SSH et API, suivre dernière réussite, erreurs et ancienneté, planifier la collecte et historiser les écarts détectés. Séparer configuration déclarée et état effectif.
+- [x] **COL-04** [Enregistrer les identifiants et planifier séparément configuration et routage](docs/equipements.md) pour les fiches API BIG-IP LTM, FortiGate, PAN-OS et SNS.
+- [ ] **COL-02** Étendre les pilotes SSH et API, suivre dernière réussite, erreurs et ancienneté, étendre la planification aux autres technologies et historiser les écarts détectés. Séparer configuration déclarée et état effectif.
 - [ ] **IAM-02** Ajouter droits par site et groupe, attribution par groupes AD, gestion des comptes depuis l’interface et revue périodique des accès.
 - [ ] **CHG-02** Relier demandes, tickets, expiration des exceptions et preuve de déploiement. Prévoir retour arrière et simulation des impacts avant toute extension en écriture.
 - [ ] **AUD-02** Étendre la revue des objets et groupes inutilisés, corréler les compteurs d’utilisation et joindre des preuves horodatées aux contrôles. Ne jamais déduire une absence d’usage d’un compteur indisponible.

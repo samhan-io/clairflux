@@ -1,5 +1,10 @@
 # Nouveautés
 
+## 0.3.11 — Bêta du 2 janvier 2027
+
+- Les fiches API BIG-IP, FortiGate, PAN-OS et SNS permettent de [conserver des identifiants chiffrés](docs/equipements.md) et de les réutiliser pour les tests et les collectes manuelles.
+- Les configurations et les routes ont chacune leur intervalle, leur dernier résultat et leur prochaine échéance. Les changements restent soumis à revue.
+
 ## 0.3.10 — Bêta du 1er janvier 2027
 
 ### Équipements
